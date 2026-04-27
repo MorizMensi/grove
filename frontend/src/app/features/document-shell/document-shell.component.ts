@@ -416,6 +416,10 @@ export class DocumentShellComponent implements OnInit {
     this.helpOpen.set(false);
   }
 
+  toggleHelp(): void {
+    this.helpOpen.update((open) => !open);
+  }
+
   private enterEditMode(): void {
     const path = this.effectivePath();
     const guardPath = this.currentPath();
@@ -642,16 +646,16 @@ export class DocumentShellComponent implements OnInit {
       return;
     }
 
-    // ? — open the keyboard-shortcut help overlay. Suppressed when an input
-    // or contenteditable has focus (so typing `?` in the editor or the
-    // create-file input still inserts the character) and when in edit mode
-    // as belt-and-braces.
+    // ? — toggle the keyboard-shortcut help overlay. Suppressed when an
+    // input or contenteditable has focus (so typing `?` in the editor or
+    // the create-file input still inserts the character) and when in
+    // edit mode as belt-and-braces. Toggling matches GitHub/Slack/Linear.
     if (event.key === "?") {
       if (this.mode === "file-edit") { return; }
       const target = event.target as HTMLElement | null;
       if (target && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable)) { return; }
       event.preventDefault();
-      this.openHelp();
+      this.toggleHelp();
       return;
     }
 

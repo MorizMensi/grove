@@ -169,6 +169,16 @@ describe('DocumentShellComponent — global keyboard shortcuts', () => {
     expect(event.defaultPrevented).toBeTrue();
   });
 
+  it('`?` toggles the help overlay closed if it is already open', () => {
+    const { component } = setup({ editsEnabled: true });
+    component.mode = 'file';
+    component.openHelp();
+
+    dispatch(component, { key: '?' });
+
+    expect(component.helpOpen()).toBeFalse();
+  });
+
   it('`?` is a no-op while editing (so the literal character is typed)', () => {
     const { component } = setup({ editsEnabled: true });
     component.mode = 'file-edit';
