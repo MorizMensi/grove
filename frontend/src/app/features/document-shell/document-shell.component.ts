@@ -362,13 +362,7 @@ export class DocumentShellComponent implements OnInit {
     this.currentPath().split("/").filter(Boolean).slice(0, -1),
   );
 
-  iconClass(entry: DocumentEntry): string {
-    if (entry.type === "directory") return "bi-folder-fill";
-    if (entry.extension && FILETYPE_ICONS.has(entry.extension)) {
-      return `bi-filetype-${entry.extension}`;
-    }
-    return "bi-file-earmark";
-  }
+  readonly iconClass = iconClass;
 
   // ---------- Editor integration ----------
 
