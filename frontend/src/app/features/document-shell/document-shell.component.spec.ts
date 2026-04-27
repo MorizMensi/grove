@@ -157,4 +157,46 @@ describe('DocumentShellComponent — global keyboard shortcuts', () => {
 
     expect(component.togglePencil).not.toHaveBeenCalled();
   });
+
+  it('`?` opens the help overlay when no input is focused', () => {
+    const { component } = setup({ editsEnabled: true });
+    component.mode = 'file';
+    expect(component.helpOpen()).toBeFalse();
+
+    const event = dispatch(component, { key: '?' });
+
+    expect(component.helpOpen()).toBeTrue();
+    expect(event.defaultPrevented).toBeTrue();
+  });
+
+  it('`?` is a no-op while editing (so the literal character is typed)', () => {
+    const { component } = setup({ editsEnabled: true });
+    component.mode = 'file-edit';
+
+    dispatch(component, { key: '?' });
+
+    expect(component.helpOpen()).toBeFalse();
+  });
+
+  it('`?` is a no-op when an input has focus', () => {
+    const { component } = setup({ editsEnabled: true });
+    component.mode = 'file';
+
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    const event = new KeyboardEvent('keydown', { key: '?', cancelable: true });
+    Object.defineProperty(event, 'target', { value: input });
+    component.onGlobalKeydown(event);
+
+    expect(component.helpOpen()).toBeFalse();
+    document.body.removeChild(input);
+  });
+
+  it('closeHelp() flips helpOpen back to false', () => {
+    const { component } = setup({ editsEnabled: true });
+    component.openHelp();
+    expect(component.helpOpen()).toBeTrue();
+    component.closeHelp();
+    expect(component.helpOpen()).toBeFalse();
+  });
 });

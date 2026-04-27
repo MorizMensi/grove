@@ -19,6 +19,10 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 - `Cmd+E` (macOS) / `Ctrl+E` (other) toggles between preview and edit
   for the current file when `--allow-edits` is on. Mirrors the pencil
   button.
+- `?` opens a keyboard-shortcut help overlay (also reachable from a
+  new `?` button next to the theme switcher). The overlay renders its
+  content through the doclang `md-node` pipeline so it inherits the
+  wiki's theming.
 
 ### Fixed
 

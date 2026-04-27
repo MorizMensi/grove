@@ -101,6 +101,15 @@
                     <span class="git-commit-badge-label">auto-commit</span>
                 </span>
             }
+            <button
+                class="action-btn"
+                type="button"
+                (click)="openHelp()"
+                aria-label="Show keyboard shortcuts"
+                title="Keyboard shortcuts (?)"
+            >
+                <i class="bi bi-question-lg"></i>
+            </button>
             <app-theme-switcher />
         </div>
     </nav>
@@ -295,5 +304,12 @@
 
     @if (isWikiMode && mode === "file") {
         <wiki-footer />
+    }
+
+    @if (helpOpen()) {
+        <grove-help-dialog
+            [markdown]="helpContent"
+            (closed)="closeHelp()"
+        />
     }
 </div>

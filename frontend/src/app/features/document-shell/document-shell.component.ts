@@ -35,6 +35,8 @@ import { EditorComponent } from "../editor/editor.component";
 import { SaveService } from "../editor/save.service";
 import { DialogService } from "../../shared/confirm-dialog/dialog.service";
 import { LiveRegionService } from "../../shared/live-region/live-region.service";
+import { HelpDialogComponent } from "../../shared/help-dialog/help-dialog.component";
+import { HELP_MARKDOWN } from "../../shared/help-dialog/help-content";
 
 type ShellMode = "loading" | "directory" | "file" | "file-edit" | "not-found";
 
@@ -48,6 +50,7 @@ type ShellMode = "loading" | "directory" | "file" | "file-edit" | "not-found";
     ThemeSwitcherComponent,
     WikiFooterComponent,
     EditorComponent,
+    HelpDialogComponent,
   ],
   templateUrl: "./document-shell.component.html",
   styles: [":host { display: block; height: 100%; }"],
@@ -87,6 +90,8 @@ export class DocumentShellComponent implements OnInit {
   sidebarEntries: DocumentEntry[] = [];
   sidebarOpen = this.isDesktopViewport();
   readonly zenMode = signal(false);
+  readonly helpOpen = signal(false);
+  readonly helpContent = HELP_MARKDOWN;
   parentPath = "";
   readonly extension = signal<string>("");
   readonly viewerMode = signal<ViewerMode>("preview");
@@ -403,6 +408,14 @@ export class DocumentShellComponent implements OnInit {
     this.zenMode.update((z) => !z);
   }
 
+  openHelp(): void {
+    this.helpOpen.set(true);
+  }
+
+  closeHelp(): void {
+    this.helpOpen.set(false);
+  }
+
   private enterEditMode(): void {
     const path = this.effectivePath();
     const guardPath = this.currentPath();
@@ -626,6 +639,19 @@ export class DocumentShellComponent implements OnInit {
       if (this.mode !== "file" && this.mode !== "file-edit") { return; }
       event.preventDefault();
       this.togglePencil();
+      return;
+    }
+
+    // ? — open the keyboard-shortcut help overlay. Suppressed when an input
+    // or contenteditable has focus (so typing `?` in the editor or the
+    // create-file input still inserts the character) and when in edit mode
+    // as belt-and-braces.
+    if (event.key === "?") {
+      if (this.mode === "file-edit") { return; }
+      const target = event.target as HTMLElement | null;
+      if (target && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable)) { return; }
+      event.preventDefault();
+      this.openHelp();
       return;
     }
 
