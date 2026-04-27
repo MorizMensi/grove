@@ -9,6 +9,13 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Internal: the file-tree sidebar is now a standalone
+  `FileSidebarComponent` under `frontend/src/app/shared/file-sidebar/`.
+  No user-visible behavior change — the move sets up reuse inside a
+  future command palette / keyboard-navigated file explorer popup.
+
 ### Added
 
 - Editor scrolls past the end of the document — the last line can be
