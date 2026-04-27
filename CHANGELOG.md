@@ -9,6 +9,11 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Editor scrolls past the end of the document — the last line can be
+  brought to the top of the viewport, matching Sublime/VS Code/Obsidian.
+
 ### Fixed
 
 - `GET /api/documents/raw` now sends `Cache-Control: no-store` so

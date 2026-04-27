@@ -101,6 +101,21 @@ describe('EditorComponent', () => {
     expect(dirtyChanges.at(-1)).toBeFalse();
   });
 
+  it('scroll-past-end pads .cm-content based on the scroller height', async () => {
+    const host = fixture.nativeElement.querySelector('.cm-host') as HTMLElement;
+    host.style.height = '480px';
+    host.style.display = 'block';
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+
+    // Two animation frames so the ResizeObserver callback lands.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+    const content = fixture.nativeElement.querySelector('.cm-content') as HTMLElement;
+    const padding = parseFloat(content.style.paddingBottom || '0');
+    expect(padding).toBeGreaterThan(0);
+  });
+
   it('mounts a .cm-dl-widget for a fenced code block', async () => {
     // Build a fresh fixture with content that contains a block-level construct,
     // so the block-widgets ViewPlugin emits a decoration synchronously.

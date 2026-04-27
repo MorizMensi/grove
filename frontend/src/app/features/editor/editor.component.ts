@@ -17,6 +17,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { Table } from '@lezer/markdown';
 import { hybridMarkdown } from './extensions/hybrid-markdown';
 import { blockWidgets } from './extensions/block-widgets';
+import { scrollPastEnd } from './extensions/scroll-past-end';
 import { BlockRenderService } from './services/block-render.service';
 
 /**
@@ -107,6 +108,7 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
       markdown({ base: markdownLanguage, extensions: [Table] }),
       hybridMarkdown(),
       blockWidgets(this.blockRender),
+      scrollPastEnd(),
       EditorView.lineWrapping,
       EditorView.updateListener.of((u) => {
         if (!u.docChanged) { return; }
