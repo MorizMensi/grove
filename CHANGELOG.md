@@ -13,6 +13,9 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 - Editor scrolls past the end of the document — the last line can be
   brought to the top of the viewport, matching Sublime/VS Code/Obsidian.
+- Zen mode (`Option+Z` / `Alt+Z`) hides the breadcrumb nav and the
+  file-tree sidebar so only the document chrome remains. Toggle again
+  to restore.
 
 ### Fixed
 

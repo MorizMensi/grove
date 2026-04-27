@@ -52,6 +52,9 @@ type ShellMode = "loading" | "directory" | "file" | "file-edit" | "not-found";
   templateUrl: "./document-shell.component.html",
   styles: [":host { display: block; height: 100%; }"],
   styleUrl: "./document-shell.component.scss",
+  host: {
+    "[class.zen-mode]": "zenMode()",
+  },
 })
 export class DocumentShellComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
@@ -83,6 +86,7 @@ export class DocumentShellComponent implements OnInit {
   readonly currentPath = signal<string>("");
   sidebarEntries: DocumentEntry[] = [];
   sidebarOpen = this.isDesktopViewport();
+  readonly zenMode = signal(false);
   parentPath = "";
   readonly extension = signal<string>("");
   readonly viewerMode = signal<ViewerMode>("preview");
@@ -395,6 +399,10 @@ export class DocumentShellComponent implements OnInit {
     }
   }
 
+  toggleZenMode(): void {
+    this.zenMode.update((z) => !z);
+  }
+
   private enterEditMode(): void {
     const path = this.effectivePath();
     const guardPath = this.currentPath();
@@ -598,6 +606,17 @@ export class DocumentShellComponent implements OnInit {
    */
   @HostListener("document:keydown", ["$event"])
   onGlobalKeydown(event: KeyboardEvent): void {
+    // Zen mode (Option+Z / Alt+Z). Works in any mode and regardless of edit
+    // capability — it's a presentation toggle, not a write action. Uses
+    // `event.code` so non-US layouts that map Option+Z to a different
+    // character still resolve the physical "Z" key.
+    if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.code === "KeyZ") {
+      event.preventDefault();
+      this.toggleZenMode();
+      return;
+    }
+
+    // Alt+N — new file in the active folder. Edit-gated.
     if (!this.capabilities().supports.edits) { return; }
     if (!event.altKey || event.metaKey || event.ctrlKey) { return; }
     if (event.key !== "n" && event.key !== "N") { return; }

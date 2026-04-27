@@ -1,0 +1,105 @@
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute } from '@angular/router';
+import { provideRouter } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { EMPTY, of } from 'rxjs';
+
+import { DocumentShellComponent } from './document-shell.component';
+import { CapabilitiesService } from '../../core/services/capabilities.service';
+import { DocumentService } from '../../core/services/document.service';
+import { LiveRegionService } from '../../shared/live-region/live-region.service';
+import { DialogService } from '../../shared/confirm-dialog/dialog.service';
+
+/**
+ * Focused spec for the global keyboard shortcuts wired into
+ * `DocumentShellComponent.onGlobalKeydown`. The shell has many DI deps;
+ * we stub the minimum surface so the component can be constructed and
+ * the keydown handler exercised directly.
+ */
+describe('DocumentShellComponent — global keyboard shortcuts', () => {
+  function setup(opts: { editsEnabled: boolean }) {
+    const capStub = {
+      capabilities: signal({
+        platform: 'darwin',
+        supports: {
+          terminal: true,
+          claude: true,
+          edits: opts.editsEnabled,
+          gitCommit: false,
+        },
+      }),
+    };
+    const documentServiceStub = {
+      siteName: signal('Test Site'),
+      listDirectory: () => of({ entries: [] }),
+      getRawFile: () => of({ content: '', mtime: 0 }),
+      saveFile: () => EMPTY,
+    };
+    const dialogStub = { confirm: () => Promise.resolve('cancel') };
+    const liveStub = { announce: () => undefined };
+    const routeStub = {
+      url: EMPTY,
+      snapshot: { queryParamMap: { get: () => null } },
+    };
+
+    TestBed.configureTestingModule({
+      imports: [DocumentShellComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: routeStub },
+        { provide: CapabilitiesService, useValue: capStub },
+        { provide: DocumentService, useValue: documentServiceStub },
+        { provide: DialogService, useValue: dialogStub },
+        { provide: LiveRegionService, useValue: liveStub },
+      ],
+    });
+    const fixture = TestBed.createComponent(DocumentShellComponent);
+    // Don't trigger ngOnInit's subscription chain — we only want the
+    // component instance for direct method calls.
+    return { fixture, component: fixture.componentInstance };
+  }
+
+  function dispatch(component: DocumentShellComponent, init: KeyboardEventInit): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { cancelable: true, ...init });
+    component.onGlobalKeydown(event);
+    return event;
+  }
+
+  it('Alt+Z toggles zenMode regardless of edit capability', () => {
+    const { component } = setup({ editsEnabled: false });
+    expect(component.zenMode()).toBeFalse();
+
+    dispatch(component, { altKey: true, code: 'KeyZ' });
+    expect(component.zenMode()).toBeTrue();
+
+    dispatch(component, { altKey: true, code: 'KeyZ' });
+    expect(component.zenMode()).toBeFalse();
+  });
+
+  it('Alt+Z calls preventDefault', () => {
+    const { component } = setup({ editsEnabled: true });
+    const event = dispatch(component, { altKey: true, code: 'KeyZ' });
+    expect(event.defaultPrevented).toBeTrue();
+  });
+
+  it('Alt+Z is a no-op when meta or ctrl is also held', () => {
+    const { component } = setup({ editsEnabled: true });
+    dispatch(component, { altKey: true, metaKey: true, code: 'KeyZ' });
+    expect(component.zenMode()).toBeFalse();
+
+    dispatch(component, { altKey: true, ctrlKey: true, code: 'KeyZ' });
+    expect(component.zenMode()).toBeFalse();
+  });
+
+  it('Alt+N is unaffected by Zen mode wiring (still creates files when edits allowed)', () => {
+    const { component } = setup({ editsEnabled: true });
+    component.mode = 'directory';
+    spyOn(component, 'beginCreate');
+    dispatch(component, { altKey: true, code: 'KeyN', key: 'n' });
+    expect(component.beginCreate).toHaveBeenCalled();
+  });
+});

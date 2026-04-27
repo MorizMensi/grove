@@ -510,6 +510,25 @@
   }
 }
 
+// Zen mode — hides the breadcrumb nav and file-tree sidebar so only the
+// document chrome remains. Toggled by Option+Z / Alt+Z, signal-driven via
+// `[class.zen-mode]` on the host. Pure CSS; no transition (prefers
+// instant reveal, also satisfies prefers-reduced-motion implicitly).
+:host.zen-mode {
+  .breadcrumbs,
+  .wiki-sidebar,
+  .wiki-sidebar-toggle,
+  .wiki-sidebar-backdrop {
+    display: none;
+  }
+
+  .wiki-file-layout,
+  .wiki-file-layout.wiki-sidebar-open {
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 0;
+  }
+}
+
 @media print {
   :host {
     height: auto !important;
