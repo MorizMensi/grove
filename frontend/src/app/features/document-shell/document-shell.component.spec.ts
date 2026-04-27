@@ -102,4 +102,59 @@ describe('DocumentShellComponent — global keyboard shortcuts', () => {
     dispatch(component, { altKey: true, code: 'KeyN', key: 'n' });
     expect(component.beginCreate).toHaveBeenCalled();
   });
+
+  it('Cmd+E calls togglePencil for an editable file when edits allowed', () => {
+    const { component } = setup({ editsEnabled: true });
+    component.mode = 'file';
+    component.extension.set('md');
+    spyOn(component, 'togglePencil');
+
+    const event = dispatch(component, { metaKey: true, code: 'KeyE', key: 'e' });
+
+    expect(component.togglePencil).toHaveBeenCalled();
+    expect(event.defaultPrevented).toBeTrue();
+  });
+
+  it('Ctrl+E calls togglePencil (non-mac path)', () => {
+    const { component } = setup({ editsEnabled: true });
+    component.mode = 'file';
+    component.extension.set('md');
+    spyOn(component, 'togglePencil');
+
+    dispatch(component, { ctrlKey: true, code: 'KeyE', key: 'e' });
+
+    expect(component.togglePencil).toHaveBeenCalled();
+  });
+
+  it('Cmd+E is a no-op when edits are disabled', () => {
+    const { component } = setup({ editsEnabled: false });
+    component.mode = 'file';
+    component.extension.set('md');
+    spyOn(component, 'togglePencil');
+
+    dispatch(component, { metaKey: true, code: 'KeyE', key: 'e' });
+
+    expect(component.togglePencil).not.toHaveBeenCalled();
+  });
+
+  it('Cmd+E is a no-op for a non-editable file extension', () => {
+    const { component } = setup({ editsEnabled: true });
+    component.mode = 'file';
+    component.extension.set('png');
+    spyOn(component, 'togglePencil');
+
+    dispatch(component, { metaKey: true, code: 'KeyE', key: 'e' });
+
+    expect(component.togglePencil).not.toHaveBeenCalled();
+  });
+
+  it('Cmd+E is a no-op in directory mode', () => {
+    const { component } = setup({ editsEnabled: true });
+    component.mode = 'directory';
+    spyOn(component, 'togglePencil');
+
+    dispatch(component, { metaKey: true, code: 'KeyE', key: 'e' });
+
+    expect(component.togglePencil).not.toHaveBeenCalled();
+  });
 });

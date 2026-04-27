@@ -616,6 +616,19 @@ export class DocumentShellComponent implements OnInit {
       return;
     }
 
+    // Cmd+E (macOS) / Ctrl+E (other) — toggle edit mode for the current file.
+    // Mirrors the pencil button. Edit-gated. Browser default for Cmd+E ("use
+    // selection for find" on macOS Safari) is suppressed; the focused web
+    // app owns this binding here, matching Obsidian's convention.
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.code === "KeyE") {
+      if (!this.capabilities().supports.edits) { return; }
+      if (!this.isEditableFile()) { return; }
+      if (this.mode !== "file" && this.mode !== "file-edit") { return; }
+      event.preventDefault();
+      this.togglePencil();
+      return;
+    }
+
     // Alt+N — new file in the active folder. Edit-gated.
     if (!this.capabilities().supports.edits) { return; }
     if (!event.altKey || event.metaKey || event.ctrlKey) { return; }

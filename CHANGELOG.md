@@ -16,6 +16,9 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 - Zen mode (`Option+Z` / `Alt+Z`) hides the breadcrumb nav and the
   file-tree sidebar so only the document chrome remains. Toggle again
   to restore.
+- `Cmd+E` (macOS) / `Ctrl+E` (other) toggles between preview and edit
+  for the current file when `--allow-edits` is on. Mirrors the pencil
+  button.
 
 ### Fixed
 
