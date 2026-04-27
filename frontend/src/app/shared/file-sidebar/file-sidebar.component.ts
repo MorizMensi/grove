@@ -231,6 +231,12 @@ export class FileSidebarComponent {
   }
 
   onRowContextMenu(event: MouseEvent, entry: DocumentEntry): void {
+    // Stop bubbling so the host's `(contextmenu)` listener — which
+    // opens the blank "New file / New folder" menu — doesn't overwrite
+    // the row-targeted state we're about to set. Without this, the
+    // Delete item never appears via right-click and users have to
+    // reach for Shift+F10 or the Delete key.
+    event.stopPropagation();
     this.openEntryContextMenu(event, entry);
   }
 
