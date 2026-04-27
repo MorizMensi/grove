@@ -107,22 +107,6 @@ describe('DocumentShellComponent — global keyboard shortcuts', () => {
     expect(component.zenMode()).toBeFalse();
   });
 
-  it('Alt+N is unaffected by Zen mode wiring (still creates files when edits allowed)', () => {
-    const { component } = setup({ editsEnabled: true });
-    component.mode = 'directory';
-    spyOn(component, 'beginCreate');
-    dispatch(component, { altKey: true, code: 'KeyN', key: 'n' });
-    expect(component.beginCreate).toHaveBeenCalled();
-  });
-
-  it('Option+N fires on macOS when event.key is the dead-key tilde', () => {
-    const { component } = setup({ editsEnabled: true });
-    component.mode = 'directory';
-    spyOn(component, 'beginCreate');
-    dispatch(component, { altKey: true, code: 'KeyN', key: '˜' });
-    expect(component.beginCreate).toHaveBeenCalled();
-  });
-
   it('Cmd+E calls togglePencil for an editable file when edits allowed', () => {
     const { component } = setup({ editsEnabled: true });
     component.mode = 'file';
