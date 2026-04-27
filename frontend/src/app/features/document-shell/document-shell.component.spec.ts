@@ -73,11 +73,23 @@ describe('DocumentShellComponent — global keyboard shortcuts', () => {
     const { component } = setup({ editsEnabled: false });
     expect(component.zenMode()).toBeFalse();
 
-    dispatch(component, { altKey: true, code: 'KeyZ' });
+    dispatch(component, { altKey: true, code: 'KeyZ', key: 'z' });
     expect(component.zenMode()).toBeTrue();
 
-    dispatch(component, { altKey: true, code: 'KeyZ' });
+    dispatch(component, { altKey: true, code: 'KeyZ', key: 'z' });
     expect(component.zenMode()).toBeFalse();
+  });
+
+  it('Option+Z fires when macOS produces Ω (event.key) but event.code is still KeyZ', () => {
+    const { component } = setup({ editsEnabled: true });
+    dispatch(component, { altKey: true, code: 'KeyZ', key: 'Ω' });
+    expect(component.zenMode()).toBeTrue();
+  });
+
+  it('Option+Z still fires on layouts where event.code differs but event.key resolves to Ω', () => {
+    const { component } = setup({ editsEnabled: true });
+    dispatch(component, { altKey: true, code: '', key: 'Ω' });
+    expect(component.zenMode()).toBeTrue();
   });
 
   it('Alt+Z calls preventDefault', () => {
@@ -100,6 +112,14 @@ describe('DocumentShellComponent — global keyboard shortcuts', () => {
     component.mode = 'directory';
     spyOn(component, 'beginCreate');
     dispatch(component, { altKey: true, code: 'KeyN', key: 'n' });
+    expect(component.beginCreate).toHaveBeenCalled();
+  });
+
+  it('Option+N fires on macOS when event.key is the dead-key tilde', () => {
+    const { component } = setup({ editsEnabled: true });
+    component.mode = 'directory';
+    spyOn(component, 'beginCreate');
+    dispatch(component, { altKey: true, code: 'KeyN', key: '˜' });
     expect(component.beginCreate).toHaveBeenCalled();
   });
 

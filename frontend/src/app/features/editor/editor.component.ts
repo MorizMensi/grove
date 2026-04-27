@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { searchKeymap } from '@codemirror/search';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { Table } from '@lezer/markdown';
@@ -101,6 +101,9 @@ export class EditorComponent implements AfterViewInit, OnDestroy {
             return true;
           },
         },
+        // Tab / Shift+Tab indent the current line(s) instead of moving
+        // focus. Lives before defaultKeymap so the indent action wins.
+        indentWithTab,
         ...defaultKeymap,
         ...historyKeymap,
         ...searchKeymap,

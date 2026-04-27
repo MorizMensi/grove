@@ -73,6 +73,25 @@ describe('EditorComponent', () => {
     expect(saveRequests[0].content).toBe('# hello x');
   });
 
+  it('Tab inserts indentation instead of moving focus', () => {
+    const view = (component as unknown as { view: { state: { doc: { toString: () => string } }; contentDOM: HTMLElement } }).view;
+    const before = view.state.doc.toString();
+    const evt = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      code: 'Tab',
+      bubbles: true,
+      cancelable: true,
+    });
+    view.contentDOM.dispatchEvent(evt);
+
+    expect(evt.defaultPrevented).toBeTrue();
+    const after = view.state.doc.toString();
+    // Either a tab or the configured indent-unit (spaces) is inserted at
+    // the cursor; the contract is that Tab does NOT escape the editor.
+    expect(after.length).toBeGreaterThan(before.length);
+    expect(/^[\t ]/.test(after)).toBeTrue();
+  });
+
   it('Escape emits exitRequested', () => {
     const view = (component as unknown as { contentDOM?: HTMLElement; view: { contentDOM: HTMLElement } }).view;
     const evt = new KeyboardEvent('keydown', {

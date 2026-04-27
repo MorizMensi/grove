@@ -22,13 +22,11 @@ import {
   DocumentEntry,
 } from "../../core/services/document.service";
 import { CapabilitiesService } from "../../core/services/capabilities.service";
-import {
-  FILETYPE_ICONS,
-  previewKindFor,
-  hasDualViewFor,
-} from "../../core/constants/file-types";
+import { previewKindFor, hasDualViewFor } from "../../core/constants/file-types";
 import { FilePreviewComponent, ViewerMode } from "../../shared/file-preview/file-preview.component";
 import { titleFromSegment } from "../../core/utils/title-from-segment";
+import { entryQueryParams } from "../../core/utils/entry-link";
+import { iconClass } from "../../core/utils/entry-icon";
 import { CONTENT_URL_PREFIX } from "@shared/content-url";
 import { environment } from "../../../environments/environment";
 import { EditorComponent } from "../editor/editor.component";
@@ -321,16 +319,7 @@ export class DocumentShellComponent implements OnInit {
     return `${base}/${entry.name}`;
   }
 
-  entryQueryParams(entry: DocumentEntry): Record<string, string> | null {
-    if (
-      entry.type === "directory" ||
-      !entry.extension ||
-      entry.extension === "md"
-    ) {
-      return null;
-    }
-    return { extension: entry.extension };
-  }
+  readonly entryQueryParams = entryQueryParams;
 
   sidebarEntryLink(entry: DocumentEntry): string {
     const base = this.parentPath ? `/${this.parentPath}` : "";
@@ -624,10 +613,11 @@ export class DocumentShellComponent implements OnInit {
   @HostListener("document:keydown", ["$event"])
   onGlobalKeydown(event: KeyboardEvent): void {
     // Zen mode (Option+Z / Alt+Z). Works in any mode and regardless of edit
-    // capability — it's a presentation toggle, not a write action. Uses
-    // `event.code` so non-US layouts that map Option+Z to a different
-    // character still resolve the physical "Z" key.
-    if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.code === "KeyZ") {
+    // capability — it's a presentation toggle, not a write action. Matches
+    // both the physical KeyZ position (US-QWERTY) and the resulting key
+    // string, including the macOS dead-key result `Ω` produced by Option+Z
+    // on US/UK layouts.
+    if (event.altKey && !event.metaKey && !event.ctrlKey && this.isPhysicalKey(event, "KeyZ", "z", "Ω", "ω")) {
       event.preventDefault();
       this.toggleZenMode();
       return;
@@ -659,14 +649,31 @@ export class DocumentShellComponent implements OnInit {
       return;
     }
 
-    // Alt+N — new file in the active folder. Edit-gated.
+    // Alt+N — new file in the active folder. Edit-gated. Match by physical
+    // key and resulting character so the macOS dead-key result `˜`
+    // (Option+N on US/UK layouts) still triggers.
     if (!this.capabilities().supports.edits) { return; }
     if (!event.altKey || event.metaKey || event.ctrlKey) { return; }
-    if (event.key !== "n" && event.key !== "N") { return; }
+    if (!this.isPhysicalKey(event, "KeyN", "n", "˜")) { return; }
     if (this.mode !== "file" && this.mode !== "directory") { return; }
     event.preventDefault();
     const parent = this.mode === "directory" ? this.currentPath() : this.parentPath;
     this.beginCreate("file", parent);
+  }
+
+  /**
+   * Match a keyboard event against a physical key code (US-QWERTY based,
+   * e.g. `KeyZ`, `KeyN`) AND a list of resulting `event.key` strings.
+   * Letters are compared case-insensitively. Lets handlers stay robust
+   * against non-US layouts and macOS Option dead-key results (Option+Z
+   * yields `Ω`, Option+N yields `˜`, etc.).
+   */
+  private isPhysicalKey(event: KeyboardEvent, code: string, ...keys: string[]): boolean {
+    if (event.code === code) { return true; }
+    const k = event.key;
+    if (!k) { return false; }
+    const kl = k.toLowerCase();
+    return keys.some((expected) => expected === k || expected.toLowerCase() === kl);
   }
 
   beginCreate(kind: "file" | "dir", parentPath: string): void {

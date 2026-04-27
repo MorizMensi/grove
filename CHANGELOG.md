@@ -23,6 +23,14 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
   new `?` button next to the theme switcher). The overlay renders its
   content through the doclang `md-node` pipeline so it inherits the
   wiki's theming.
+- Editor: `Tab` / `Shift+Tab` now indent / outdent the current line
+  instead of moving keyboard focus.
+
+### Fixed
+
+- `Option+Z` and `Option+N` now resolve their physical key on macOS
+  US/UK layouts where the dead-key result (`Ω` and `˜`) used to be
+  matched against the literal `z` / `n` and missed.
 
 ### Fixed
 
