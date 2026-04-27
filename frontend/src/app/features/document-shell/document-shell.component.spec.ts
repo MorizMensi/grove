@@ -1,16 +1,60 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
-import { EMPTY, of } from 'rxjs';
+import { EMPTY, of, throwError } from 'rxjs';
 
 import { DocumentShellComponent } from './document-shell.component';
 import { CapabilitiesService } from '../../core/services/capabilities.service';
 import { DocumentService } from '../../core/services/document.service';
 import { LiveRegionService } from '../../shared/live-region/live-region.service';
 import { DialogService } from '../../shared/confirm-dialog/dialog.service';
+
+function setup(opts: { editsEnabled: boolean, saveFile?: any, getRawFile?: any, confirm?: any, announce?: any } = { editsEnabled: false }) {
+  const capStub = {
+    capabilities: signal({
+      platform: 'darwin',
+      supports: {
+        terminal: true,
+        claude: true,
+        edits: opts.editsEnabled,
+        gitCommit: false,
+      },
+    }),
+  };
+  const documentServiceStub = {
+    siteName: signal('Test Site'),
+    listDirectory: () => of({ entries: [] }),
+    getRawFile: opts.getRawFile ?? (() => of({ content: '', mtime: 0 })),
+    saveFile: opts.saveFile ?? (() => EMPTY),
+  };
+  const dialogStub = { confirm: opts.confirm ?? (() => Promise.resolve('cancel')) };
+  const liveStub = { announce: opts.announce ?? (() => undefined) };
+  const routeStub = {
+    url: EMPTY,
+    snapshot: { queryParamMap: { get: () => null } },
+  };
+
+  TestBed.configureTestingModule({
+    imports: [DocumentShellComponent],
+    providers: [
+      provideRouter([]),
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      { provide: ActivatedRoute, useValue: routeStub },
+      { provide: CapabilitiesService, useValue: capStub },
+      { provide: DocumentService, useValue: documentServiceStub },
+      { provide: DialogService, useValue: dialogStub },
+      { provide: LiveRegionService, useValue: liveStub },
+    ],
+  });
+  const fixture = TestBed.createComponent(DocumentShellComponent);
+  // Don't trigger ngOnInit's subscription chain — we only want the
+  // component instance for direct method calls.
+  return { fixture, component: fixture.componentInstance };
+}
 
 /**
  * Focused spec for the global keyboard shortcuts wired into
@@ -19,49 +63,6 @@ import { DialogService } from '../../shared/confirm-dialog/dialog.service';
  * the keydown handler exercised directly.
  */
 describe('DocumentShellComponent — global keyboard shortcuts', () => {
-  function setup(opts: { editsEnabled: boolean }) {
-    const capStub = {
-      capabilities: signal({
-        platform: 'darwin',
-        supports: {
-          terminal: true,
-          claude: true,
-          edits: opts.editsEnabled,
-          gitCommit: false,
-        },
-      }),
-    };
-    const documentServiceStub = {
-      siteName: signal('Test Site'),
-      listDirectory: () => of({ entries: [] }),
-      getRawFile: () => of({ content: '', mtime: 0 }),
-      saveFile: () => EMPTY,
-    };
-    const dialogStub = { confirm: () => Promise.resolve('cancel') };
-    const liveStub = { announce: () => undefined };
-    const routeStub = {
-      url: EMPTY,
-      snapshot: { queryParamMap: { get: () => null } },
-    };
-
-    TestBed.configureTestingModule({
-      imports: [DocumentShellComponent],
-      providers: [
-        provideRouter([]),
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        { provide: ActivatedRoute, useValue: routeStub },
-        { provide: CapabilitiesService, useValue: capStub },
-        { provide: DocumentService, useValue: documentServiceStub },
-        { provide: DialogService, useValue: dialogStub },
-        { provide: LiveRegionService, useValue: liveStub },
-      ],
-    });
-    const fixture = TestBed.createComponent(DocumentShellComponent);
-    // Don't trigger ngOnInit's subscription chain — we only want the
-    // component instance for direct method calls.
-    return { fixture, component: fixture.componentInstance };
-  }
 
   function dispatch(component: DocumentShellComponent, init: KeyboardEventInit): KeyboardEvent {
     const event = new KeyboardEvent('keydown', { cancelable: true, ...init });
@@ -212,5 +213,92 @@ describe('DocumentShellComponent — global keyboard shortcuts', () => {
     expect(component.helpOpen()).toBeTrue();
     component.closeHelp();
     expect(component.helpOpen()).toBeFalse();
+  });
+});
+
+describe('DocumentShellComponent — save flow', () => {
+  it('Save in unsaved-changes dialog calls saveService.save with effectivePath, not currentPath', async () => {
+    const saveFileSpy = jasmine.createSpy('saveFile').and.returnValue(of({ mtime: 2 }));
+    const { component } = setup({
+      editsEnabled: true,
+      saveFile: saveFileSpy,
+      confirm: () => Promise.resolve('save'),
+    });
+    component.mode = 'file-edit';
+    component.extension.set('');
+    component.currentPath.set('how-it-works');
+    component.editBuffer.set('hello');
+    // Seed saveService so save() proceeds.
+    const saveService = (component as any).saveService;
+    saveService.reset(1);
+    saveService.markDirty(true);
+
+    await component.canDeactivate();
+
+    expect(saveFileSpy).toHaveBeenCalled();
+    expect(saveFileSpy.calls.first().args[0]).toBe('how-it-works.md');
+  });
+
+  it('reloadAfterConflict updates this.markdown', () => {
+    const { component } = setup({
+      editsEnabled: true,
+      getRawFile: () => of({ content: 'fresh', mtime: 99 }),
+    });
+    component.mode = 'file-edit';
+    component.extension.set('');
+    component.currentPath.set('how-it-works');
+    component.markdown = 'stale';
+
+    component.reloadAfterConflict();
+
+    expect(component.markdown).toBe('fresh');
+  });
+
+  it('reloadAfterConflict announces on error', () => {
+    const announceSpy = jasmine.createSpy('announce');
+    const { component } = setup({
+      editsEnabled: true,
+      getRawFile: () => throwError(() => new Error('boom')),
+      announce: announceSpy,
+    });
+    component.mode = 'file-edit';
+    component.extension.set('');
+    component.currentPath.set('how-it-works');
+
+    component.reloadAfterConflict();
+
+    expect(announceSpy).toHaveBeenCalledWith('Could not reload from disk');
+  });
+});
+
+describe('DocumentShellComponent — onFileCreated routing', () => {
+  it('routes a newly-created markdown file to the stem-only URL with no query params', () => {
+    const { component } = setup();
+    const router = TestBed.inject(Router);
+    const navSpy = spyOn(router, 'navigate').and.resolveTo(true);
+
+    component.onFileCreated({ path: 'folder/sth.md' });
+
+    expect(navSpy).toHaveBeenCalledWith(['/folder/sth'], undefined);
+  });
+
+  it('routes a newly-created markdown file at the root to /stem', () => {
+    const { component } = setup();
+    const router = TestBed.inject(Router);
+    const navSpy = spyOn(router, 'navigate').and.resolveTo(true);
+
+    component.onFileCreated({ path: 'sth.md' });
+
+    expect(navSpy).toHaveBeenCalledWith(['/sth'], undefined);
+  });
+
+  it('routes a non-markdown file to /stem with ?extension=<ext>', () => {
+    const { component } = setup();
+    const router = TestBed.inject(Router);
+    const navSpy = spyOn(router, 'navigate').and.resolveTo(true);
+
+    component.onFileCreated({ path: 'folder/pic.png' });
+
+    expect(navSpy).toHaveBeenCalledWith(['/folder/pic'], { queryParams: { extension: 'png' } });
   });
 });

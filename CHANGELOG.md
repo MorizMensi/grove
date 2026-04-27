@@ -42,6 +42,12 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
   create input — the first press scheduled focus before Angular's
   signal-driven CD had produced the `<input>`. The shell now defers
   focus until the next paint frame.
+- Creating a new file via `Alt+N` (or the sidebar's New file action)
+  now redirects to the canonical SPA URL: a markdown file like
+  `sth.md` lands on `/sth`, and a non-markdown file like `pic.png`
+  lands on `/pic?extension=png`. Previously the redirect kept the
+  literal disk filename (`/sth.md`), which then failed to resolve and
+  showed a "not found" page.
 
 ### Fixed
 

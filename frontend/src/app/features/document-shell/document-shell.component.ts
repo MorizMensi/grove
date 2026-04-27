@@ -23,7 +23,7 @@ import { CapabilitiesService } from "../../core/services/capabilities.service";
 import { previewKindFor, hasDualViewFor } from "../../core/constants/file-types";
 import { FilePreviewComponent, ViewerMode } from "../../shared/file-preview/file-preview.component";
 import { titleFromSegment } from "../../core/utils/title-from-segment";
-import { entryQueryParams } from "../../core/utils/entry-link";
+import { entryQueryParams, routeForFilePath } from "../../core/utils/entry-link";
 import { iconClass } from "../../core/utils/entry-icon";
 import { CONTENT_URL_PREFIX } from "@shared/content-url";
 import { environment } from "../../../environments/environment";
@@ -305,7 +305,12 @@ export class DocumentShellComponent implements OnInit {
   }
 
   onFileCreated(event: { path: string }): void {
-    void this.router.navigateByUrl(`/${event.path}`);
+    // The sidebar emits the disk path (e.g. `folder/sth.md`). Routes use
+    // the stem-only convention with `?extension=<ext>` for non-markdown
+    // files, mirroring sidebar links — so a freshly-created file lands
+    // on the same URL it would resolve to when clicked.
+    const { url, queryParams } = routeForFilePath(event.path);
+    void this.router.navigate([url], queryParams ? { queryParams } : undefined);
   }
 
   onDirectoryCreated(): void {
@@ -429,8 +434,12 @@ export class DocumentShellComponent implements OnInit {
           if (this.currentPath() !== guardPath) { return; }
           this.editorRef?.replaceBuffer(raw.content);
           this.editBuffer.set(raw.content);
+          this.markdown = raw.content;
           this.saveService.reset(raw.mtime);
           this.live.announce("Reloaded from disk");
+        },
+        error: () => {
+          this.live.announce('Could not reload from disk');
         },
       });
   }
@@ -538,7 +547,7 @@ export class DocumentShellComponent implements OnInit {
     });
     if (choice === "save") {
       const outcome = await this.saveService.save(
-        this.currentPath(),
+        this.effectivePath(),
         this.editBuffer(),
       );
       if (outcome === "ok") {
