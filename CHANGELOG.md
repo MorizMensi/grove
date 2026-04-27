@@ -31,6 +31,10 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 - `Option+Z` and `Option+N` now resolve their physical key on macOS
   US/UK layouts where the dead-key result (`Ω` and `˜`) used to be
   matched against the literal `z` / `n` and missed.
+- `Alt+N` (new file) used to need two presses to focus the inline
+  create input — the first press scheduled focus before Angular's
+  signal-driven CD had produced the `<input>`. The shell now defers
+  focus until the next paint frame.
 
 ### Fixed
 

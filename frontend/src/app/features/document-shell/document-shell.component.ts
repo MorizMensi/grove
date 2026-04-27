@@ -672,8 +672,12 @@ export class DocumentShellComponent implements OnInit {
 
   beginCreate(kind: "file" | "dir", parentPath: string): void {
     this.creating.set({ kind, parentPath, value: "", error: null });
-    // Focus the input after it renders.
-    queueMicrotask(() => this.createInputRef?.nativeElement.focus());
+    // Focus after the next paint. `queueMicrotask` and `setTimeout(0)`
+    // can both fire before Angular's signal-driven CD has produced the
+    // DOM and populated the @ViewChild — in which case the first call
+    // is a no-op and the user has to press Alt+N twice. Two animation
+    // frames guarantee CD + layout have both completed.
+    requestAnimationFrame(() => requestAnimationFrame(() => this.createInputRef?.nativeElement.focus()));
   }
 
   cancelCreate(): void {
