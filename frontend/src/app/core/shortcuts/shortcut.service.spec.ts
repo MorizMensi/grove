@@ -148,4 +148,101 @@ describe('ShortcutService', () => {
     expect(service.getBinding('view.zen')).toBe('Alt+Y');
     Storage.prototype.setItem = original;
   });
+
+  describe('dispatch', () => {
+    function makeKey(
+      init: KeyboardEventInit & { code?: string; target?: EventTarget }
+    ): KeyboardEvent {
+      const { target, ...rest } = init;
+      const event = new KeyboardEvent('keydown', { cancelable: true, ...rest });
+      if (target) {
+        Object.defineProperty(event, 'target', { value: target });
+      }
+      return event;
+    }
+
+    it('returns false and does not run any command when the target is editable', () => {
+      const run = jasmine.createSpy('run');
+      registry.register([cmd({ id: 'view.zen', defaultBinding: 'Alt+Z', run })]);
+      instantiate();
+      const input = document.createElement('input');
+      document.body.appendChild(input);
+      try {
+        const event = makeKey({ key: 'z', altKey: true, code: 'KeyZ', target: input });
+        expect(service.dispatch(event)).toBeFalse();
+        expect(run).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBeFalse();
+      } finally {
+        input.remove();
+      }
+    });
+
+    it('skips readonly commands and leaves their bindings to native handlers', () => {
+      const run = jasmine.createSpy('run');
+      registry.register([
+        cmd({ id: 'editor.save', defaultBinding: 'Mod+S', readonly: true, run }),
+      ]);
+      instantiate();
+      const event = makeKey({ key: 's', metaKey: true, code: 'KeyS' });
+      expect(service.dispatch(event)).toBeFalse();
+      expect(run).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBeFalse();
+    });
+
+    it('runs a matching non-readonly command and preventDefaults the event', () => {
+      const run = jasmine.createSpy('run');
+      registry.register([cmd({ id: 'view.zen', defaultBinding: 'Alt+Z', run })]);
+      instantiate();
+      const event = makeKey({ key: 'z', altKey: true, code: 'KeyZ' });
+      expect(service.dispatch(event)).toBeTrue();
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(event.defaultPrevented).toBeTrue();
+    });
+
+    it("falls through to the next matching command when an earlier one's when() returns false", () => {
+      const runA = jasmine.createSpy('runA');
+      const runB = jasmine.createSpy('runB');
+      registry.register([
+        cmd({ id: 'a', defaultBinding: 'Alt+Z', when: () => false, run: runA }),
+        cmd({ id: 'b', defaultBinding: 'Alt+Z', run: runB }),
+      ]);
+      instantiate();
+      const event = makeKey({ key: 'z', altKey: true, code: 'KeyZ' });
+      expect(service.dispatch(event)).toBeTrue();
+      expect(runA).not.toHaveBeenCalled();
+      expect(runB).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns false for modifier-only events', () => {
+      const run = jasmine.createSpy('run');
+      registry.register([cmd({ id: 'view.zen', defaultBinding: 'Alt+Z', run })]);
+      instantiate();
+      const event = makeKey({ key: 'Shift', shiftKey: true });
+      expect(service.dispatch(event)).toBeFalse();
+      expect(run).not.toHaveBeenCalled();
+    });
+
+    it('attachGlobalListener is idempotent and the returned detach removes the listener', () => {
+      const run = jasmine.createSpy('run');
+      registry.register([cmd({ id: 'view.zen', defaultBinding: 'Alt+Z', run })]);
+      instantiate();
+      const target = document.createElement('div');
+      document.body.appendChild(target);
+      try {
+        const detach = service.attachGlobalListener(target);
+        service.attachGlobalListener(target); // second call is a no-op
+        target.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'z', altKey: true, code: 'KeyZ', cancelable: true })
+        );
+        expect(run).toHaveBeenCalledTimes(1);
+        detach();
+        target.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'z', altKey: true, code: 'KeyZ', cancelable: true })
+        );
+        expect(run).toHaveBeenCalledTimes(1);
+      } finally {
+        target.remove();
+      }
+    });
+  });
 });
