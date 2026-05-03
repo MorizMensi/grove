@@ -1,10 +1,7 @@
 import {
-  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
   HostListener,
-  ViewChild,
   computed,
   effect,
   inject,
@@ -15,6 +12,7 @@ import type { Command } from '../../core/shortcuts/command';
 import { CommandRegistryService } from '../../core/shortcuts/command-registry.service';
 import { ShortcutService } from '../../core/shortcuts/shortcut.service';
 import { formatBindingForDisplay } from '../../core/shortcuts/binding-utils';
+import { ModalComponent } from '../modal/modal.component';
 import { CommandPaletteService } from './command-palette.service';
 
 /**
@@ -23,17 +21,18 @@ import { CommandPaletteService } from './command-palette.service';
  * filtering and keyboard navigation. Mounted once at the app root via
  * `AppComponent` and toggled through `CommandPaletteService`.
  *
- * A11y: combobox + listbox pattern, focus restored to the previously
- * focused element on close, `role="dialog"` with `aria-modal`.
+ * A11y: combobox + listbox pattern; the surrounding `<grove-modal>`
+ * owns focus restore, Esc/backdrop close, and the focus trap.
  */
 @Component({
   selector: 'app-command-palette',
   standalone: true,
+  imports: [ModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './command-palette.component.html',
   styleUrl: './command-palette.component.scss',
 })
-export class CommandPaletteComponent implements AfterViewInit {
+export class CommandPaletteComponent {
   private readonly palette = inject(CommandPaletteService);
   private readonly registry = inject(CommandRegistryService);
   private readonly shortcuts = inject(ShortcutService);
@@ -64,23 +63,14 @@ export class CommandPaletteComponent implements AfterViewInit {
     });
   });
 
-  @ViewChild('input') inputRef?: ElementRef<HTMLInputElement>;
-  @ViewChild('listbox') listboxRef?: ElementRef<HTMLElement>;
-
-  private previouslyFocused: HTMLElement | null = null;
-
   constructor() {
-    // Reset state when the palette opens or closes.
+    // Reset filter + selection on every open. Focus is owned by the
+    // surrounding <grove-modal> (auto-focuses the first focusable in
+    // its dialog → the search input).
     effect(() => {
-      const open = this.open();
-      if (open) {
-        this.previouslyFocused = document.activeElement as HTMLElement | null;
+      if (this.open()) {
         this.query.set('');
         this.activeIndex.set(0);
-        queueMicrotask(() => this.inputRef?.nativeElement.focus());
-      } else if (this.previouslyFocused && document.body.contains(this.previouslyFocused)) {
-        this.previouslyFocused.focus();
-        this.previouslyFocused = null;
       }
     });
 
@@ -97,10 +87,6 @@ export class CommandPaletteComponent implements AfterViewInit {
         }
       });
     });
-  }
-
-  ngAfterViewInit(): void {
-    /* focus is handled by the open-effect to also cover re-opens */
   }
 
   bindingFor(cmd: Command): string {
@@ -128,25 +114,17 @@ export class CommandPaletteComponent implements AfterViewInit {
     this.palette.hide();
   }
 
-  onBackdrop(): void {
-    this.close();
-  }
-
   /**
    * Keyboard handling lives on the host so it works regardless of
-   * focus position inside the palette. Escape and arrow keys never
-   * leak to the global dispatcher because we stop propagation.
+   * focus position inside the palette. Esc + backdrop close are
+   * owned by the surrounding `<grove-modal>`; the palette only
+   * handles its list-navigation keys here. They stop propagation so
+   * they never leak to the global dispatcher.
    */
   @HostListener('keydown', ['$event'])
   onKeydown(event: KeyboardEvent): void {
     if (!this.open()) return;
     const results = this.results();
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      this.close();
-      return;
-    }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       event.stopPropagation();

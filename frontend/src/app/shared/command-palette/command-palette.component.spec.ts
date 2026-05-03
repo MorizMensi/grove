@@ -41,7 +41,7 @@ describe('CommandPaletteComponent', () => {
   }
 
   it('is hidden by default', () => {
-    expect(host().querySelector('.palette')).toBeNull();
+    expect(host().querySelector('.modal-backdrop')).toBeNull();
   });
 
   it('renders the registered commands when open', () => {
@@ -132,10 +132,11 @@ describe('CommandPaletteComponent', () => {
     expect(fixture.componentInstance.activeIndex()).toBe(2);
   });
 
-  it('Escape closes the palette', () => {
+  it('Escape closes the palette (handled by grove-modal at document level)', () => {
     palette.show();
     fixture.detectChanges();
-    dispatchKey('Escape');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    fixture.detectChanges();
     expect(palette.open()).toBeFalse();
   });
 
