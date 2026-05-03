@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CommandPaletteComponent } from './command-palette.component';
 import { CommandPaletteService } from './command-palette.service';
 import { CommandRegistryService } from '../../core/shortcuts/command-registry.service';
+import { ShortcutCaptureService } from '../shortcut-capture/shortcut-capture.service';
 import type { Command } from '../../core/shortcuts/command';
 
 function cmd(partial: Partial<Command> & Pick<Command, 'id'>): Command {
@@ -148,5 +149,49 @@ describe('CommandPaletteComponent', () => {
     fixture.detectChanges();
     const empty = host().querySelector('.empty');
     expect(empty?.textContent).toContain('zzzz');
+  });
+
+  it('Mod+K on a non-readonly active command opens the rebind popup and closes the palette', () => {
+    const captureSvc = TestBed.inject(ShortcutCaptureService);
+    const showSpy = spyOn(captureSvc, 'show');
+    registry.register([cmd({ id: 'view.zen', title: 'Zen' })]);
+    palette.show();
+    fixture.detectChanges();
+    const event = new KeyboardEvent('keydown', {
+      key: 'k', metaKey: true, cancelable: true, bubbles: true,
+    });
+    fixture.componentInstance.onKeydown(event);
+    fixture.detectChanges();
+    expect(showSpy).toHaveBeenCalledOnceWith('view.zen');
+    expect(palette.open()).toBeFalse();
+  });
+
+  it('Mod+K on a readonly active command does not open the popup and keeps the palette open', () => {
+    const captureSvc = TestBed.inject(ShortcutCaptureService);
+    const showSpy = spyOn(captureSvc, 'show');
+    registry.register([cmd({ id: 'editor.save', title: 'Save', readonly: true })]);
+    palette.show();
+    fixture.detectChanges();
+    const event = new KeyboardEvent('keydown', {
+      key: 'k', metaKey: true, cancelable: true, bubbles: true,
+    });
+    fixture.componentInstance.onKeydown(event);
+    expect(showSpy).not.toHaveBeenCalled();
+    expect(palette.open()).toBeTrue();
+  });
+
+  it('Mod+K with no results is a silent no-op', () => {
+    const captureSvc = TestBed.inject(ShortcutCaptureService);
+    const showSpy = spyOn(captureSvc, 'show');
+    palette.show();
+    fixture.detectChanges();
+    fixture.componentInstance.onQueryInput('zzz');
+    fixture.detectChanges();
+    const event = new KeyboardEvent('keydown', {
+      key: 'k', ctrlKey: true, cancelable: true, bubbles: true,
+    });
+    fixture.componentInstance.onKeydown(event);
+    expect(showSpy).not.toHaveBeenCalled();
+    expect(palette.open()).toBeTrue();
   });
 });

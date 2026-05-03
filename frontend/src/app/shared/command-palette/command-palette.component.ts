@@ -13,6 +13,7 @@ import { CommandRegistryService } from '../../core/shortcuts/command-registry.se
 import { ShortcutService } from '../../core/shortcuts/shortcut.service';
 import { formatBindingForDisplay } from '../../core/shortcuts/binding-utils';
 import { ModalComponent } from '../modal/modal.component';
+import { ShortcutCaptureService } from '../shortcut-capture/shortcut-capture.service';
 import { CommandPaletteService } from './command-palette.service';
 
 /**
@@ -36,6 +37,7 @@ export class CommandPaletteComponent {
   private readonly palette = inject(CommandPaletteService);
   private readonly registry = inject(CommandRegistryService);
   private readonly shortcuts = inject(ShortcutService);
+  private readonly capture = inject(ShortcutCaptureService);
 
   readonly open = this.palette.open;
   readonly query = signal('');
@@ -125,6 +127,24 @@ export class CommandPaletteComponent {
   onKeydown(event: KeyboardEvent): void {
     if (!this.open()) return;
     const results = this.results();
+    // Mod+K on a highlighted, non-readonly command opens the rebind
+    // popup. Mod+K on a readonly command (or with no active row) is a
+    // silent no-op so the user doesn't get an unexplained close.
+    const isModK =
+      (event.metaKey || event.ctrlKey) &&
+      !event.shiftKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === 'k';
+    if (isModK) {
+      const active = results[this.activeIndex()];
+      if (active && !active.readonly) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.close();
+        this.capture.show(active.id);
+      }
+      return;
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       event.stopPropagation();
