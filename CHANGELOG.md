@@ -11,6 +11,18 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Rebinding a shortcut now happens in a centered popup with a
+  dimmed/blurred backdrop instead of an inline input on the `?`
+  overlay row. The popup auto-confirms the moment all pressed keys
+  are released — `Shift+H` commits as soon as both keys lift. Press
+  `Esc` or click the backdrop to cancel. The same popup opens from
+  the `Cmd+K` palette by pressing `Cmd+K` again on a highlighted
+  (non-readonly) command, making rebinding reachable without
+  leaving the keyboard.
+- Internal: introduced `<grove-modal>`, a reusable centered popup
+  with backdrop, focus trap, focus restore, and Esc/backdrop close.
+  The `?` help overlay, `Cmd+K` command palette, and confirm dialog
+  now share this chrome instead of reimplementing it.
 - Internal: the file-tree sidebar is now a standalone
   `FileSidebarComponent` under `frontend/src/app/shared/file-sidebar/`.
   No user-visible behavior change — the move sets up reuse inside a
