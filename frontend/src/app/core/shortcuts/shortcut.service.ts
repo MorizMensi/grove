@@ -4,6 +4,7 @@ import { CommandRegistryService } from './command-registry.service';
 import {
   bindingFromEvent,
   expandBindingForMatch,
+  isEditableTarget,
   normalizeBinding,
 } from './binding-utils';
 
@@ -147,17 +148,38 @@ export class ShortcutService {
 
   /**
    * Try to handle a keyboard event by running the first matching
-   * command. Scope is intentionally NOT pre-filtered — every command's
-   * `when()` is the source of truth — so a command's predicate decides
-   * whether it is currently applicable. Returns true when a command
-   * fired (and the event has been preventDefault/stopPropagation'd).
+   * command.
+   *
+   * Two early bails are load-bearing for "shortcuts don't break the rest
+   * of the app":
+   *
+   * 1. Editable targets (`<input>`, `<textarea>`, `<select>`,
+   *    contenteditable) get the keystroke through untouched. The capture
+   *    input in the rebind UI relies on this so the user can stage a
+   *    binding even when it would match an existing command.
+   * 2. Readonly catalog entries (CodeMirror keymap, focus-dependent
+   *    sidebar keys) are skipped entirely. They exist so the palette and
+   *    help overlay can advertise them; dispatching their no-op `run`
+   *    plus `preventDefault` would silently swallow the browser's native
+   *    Cmd+S / Cmd+F / Tab / Esc behaviour app-wide.
+   *
+   * Scope is not pre-filtered — every command's `when()` is the source
+   * of truth, and a command's predicate decides whether it is currently
+   * applicable. Returns true when a command fired (and the event has
+   * been preventDefault/stopPropagation'd).
    */
   dispatch(event: KeyboardEvent): boolean {
+    if (isEditableTarget(event.target)) {
+      return false;
+    }
     const eventBinding = bindingFromEvent(event);
     if (!eventBinding) {
       return false;
     }
     for (const cmd of this.registry.all()) {
+      if (cmd.readonly) {
+        continue;
+      }
       if (!this.commandMatches(cmd, eventBinding)) {
         continue;
       }
