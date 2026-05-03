@@ -9,6 +9,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import type { Command } from '../../core/shortcuts/command';
 import { CommandRegistryService } from '../../core/shortcuts/command-registry.service';
@@ -84,12 +85,17 @@ export class CommandPaletteComponent implements AfterViewInit {
     });
 
     // Keep the active index inside the visible-results window when the
-    // filter narrows the list.
+    // filter narrows the list. The write happens inside `untracked` so
+    // the effect tracks `results()` (its real dependency) but does not
+    // re-trigger itself by reading + writing `activeIndex` in the same
+    // reactive scope (NG0600).
     effect(() => {
       const max = Math.max(0, this.results().length - 1);
-      if (this.activeIndex() > max) {
-        this.activeIndex.set(max);
-      }
+      untracked(() => {
+        if (this.activeIndex() > max) {
+          this.activeIndex.set(max);
+        }
+      });
     });
   }
 
