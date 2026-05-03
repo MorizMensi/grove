@@ -60,6 +60,10 @@ export class HelpDialogComponent implements AfterViewInit {
   readonly groups = computed<Group[]>(() => {
     const byCategory = new Map<CommandCategory, Command[]>();
     for (const cmd of this.registry.commands()) {
+      // Hide the palette toggle from the overlay: the palette is the
+      // discovery surface for every command, so listing it inside its
+      // own catalog is meta-confusing and adds no value.
+      if (cmd.id === 'palette.open') continue;
       const list = byCategory.get(cmd.category) ?? [];
       list.push(cmd);
       byCategory.set(cmd.category, list);

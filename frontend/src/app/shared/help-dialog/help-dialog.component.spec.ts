@@ -92,4 +92,17 @@ describe('HelpDialogComponent', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
     expect(closes.length).toBe(1);
   });
+
+  it('hides the palette.open command from the overlay', () => {
+    setup([
+      cmd({ id: 'palette.open', title: 'Open command palette', defaultBinding: 'Mod+K' }),
+      cmd({ id: 'view.zen', title: 'Toggle Zen', defaultBinding: 'Alt+Z' }),
+    ]);
+    const titles = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        'grove-shortcut-edit-row .title'
+      ) as NodeListOf<HTMLElement>
+    ).map((el) => el.textContent?.trim());
+    expect(titles).toEqual(['Toggle Zen']);
+  });
 });
