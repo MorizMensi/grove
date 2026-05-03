@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ShortcutEditRowComponent } from './shortcut-edit-row.component';
 import { CommandRegistryService } from '../../core/shortcuts/command-registry.service';
 import { ShortcutService } from '../../core/shortcuts/shortcut.service';
+import { ShortcutCaptureService } from '../shortcut-capture/shortcut-capture.service';
 import type { Command } from '../../core/shortcuts/command';
 
 function cmd(partial: Partial<Command> & Pick<Command, 'id'>): Command {
@@ -19,6 +20,7 @@ describe('ShortcutEditRowComponent', () => {
   let fixture: ComponentFixture<ShortcutEditRowComponent>;
   let registry: CommandRegistryService;
   let shortcuts: ShortcutService;
+  let capture: ShortcutCaptureService;
 
   beforeEach(() => {
     localStorage.removeItem('shortcutBindings');
@@ -27,9 +29,10 @@ describe('ShortcutEditRowComponent', () => {
     registry.clear();
   });
 
-  function mount(target: Command, others: Command[] = []) {
+  function mount(target: Command, others: Command[] = []): void {
     registry.register([target, ...others]);
     shortcuts = TestBed.inject(ShortcutService);
+    capture = TestBed.inject(ShortcutCaptureService);
     fixture = TestBed.createComponent(ShortcutEditRowComponent);
     fixture.componentRef.setInput('command', target);
     fixture.detectChanges();
@@ -37,17 +40,6 @@ describe('ShortcutEditRowComponent', () => {
 
   function host(): HTMLElement {
     return fixture.nativeElement as HTMLElement;
-  }
-
-  function clickEdit(): void {
-    host().querySelector<HTMLButtonElement>('.edit')!.click();
-    fixture.detectChanges();
-  }
-
-  function captureKey(init: KeyboardEventInit): void {
-    const event = new KeyboardEvent('keydown', { cancelable: true, ...init });
-    fixture.componentInstance.onCaptureKeydown(event);
-    fixture.detectChanges();
   }
 
   it('renders the title and current binding', () => {
@@ -64,44 +56,20 @@ describe('ShortcutEditRowComponent', () => {
     expect(host().querySelector('.reset')).toBeNull();
   });
 
-  it('starts capture on edit click and commits on Enter', () => {
+  it('clicking edit hands off to ShortcutCaptureService.show with the command id', () => {
     mount(cmd({ id: 'view.zen', title: 'Zen', defaultBinding: 'Alt+Z' }));
-    clickEdit();
-    expect(host().querySelector('.capture-input')).not.toBeNull();
-    captureKey({ altKey: true, code: 'KeyY', key: 'y' });
-    expect(fixture.componentInstance.stagedBinding()).toBe('Alt+Y');
-    captureKey({ key: 'Enter' });
-    expect(shortcuts.getBinding('view.zen')).toBe('Alt+Y');
-    expect(fixture.componentInstance.capturing()).toBeFalse();
+    const spy = spyOn(capture, 'show');
+    host().querySelector<HTMLButtonElement>('.edit')!.click();
+    expect(spy).toHaveBeenCalledOnceWith('view.zen');
   });
 
-  it('Escape during capture cancels without committing', () => {
-    mount(cmd({ id: 'view.zen', title: 'Zen', defaultBinding: 'Alt+Z' }));
-    clickEdit();
-    captureKey({ altKey: true, code: 'KeyY', key: 'y' });
-    captureKey({ key: 'Escape' });
-    expect(shortcuts.getBinding('view.zen')).toBe('Alt+Z');
-    expect(fixture.componentInstance.capturing()).toBeFalse();
-  });
-
-  it('shows a conflict warning and lets the user override', () => {
-    const target = cmd({ id: 'view.zen', title: 'Zen', defaultBinding: 'Alt+Z' });
-    const other = cmd({ id: 'view.help', title: 'Help', defaultBinding: 'Alt+H' });
-    mount(target, [other]);
-
-    clickEdit();
-    captureKey({ altKey: true, code: 'KeyH', key: 'h' });
-    fixture.detectChanges();
-    expect(fixture.componentInstance.conflictId()).toBe('view.help');
-    expect(host().querySelector('.conflict')?.textContent).toContain('Help');
-
-    host().querySelector<HTMLButtonElement>('.override')!.click();
-    fixture.detectChanges();
-
-    expect(shortcuts.getBinding('view.zen')).toBe('Alt+H');
-    // The conflicting command was cleared, not reset to default.
-    expect(shortcuts.getBinding('view.help')).toBe('');
-    expect(fixture.componentInstance.capturing()).toBeFalse();
+  it('clicking edit on a readonly row is a no-op (button is hidden anyway)', () => {
+    // Belt-and-braces: the template hides .edit for readonly, but
+    // startEdit() also bails for defense-in-depth.
+    mount(cmd({ id: 'editor.save', title: 'Save', defaultBinding: 'Mod+S', readonly: true }));
+    const spy = spyOn(capture, 'show');
+    fixture.componentInstance.startEdit();
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('reset button drops the override and is hidden when no override exists', () => {
