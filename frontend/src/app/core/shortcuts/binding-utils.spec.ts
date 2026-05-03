@@ -167,5 +167,11 @@ describe('binding-utils', () => {
       expect(isEditableTarget(document.createElement('button'))).toBeFalse();
       expect(isEditableTarget(null)).toBeFalse();
     });
+
+    it('flags elements opting in via data-capture-field', () => {
+      const div = document.createElement('div');
+      div.setAttribute('data-capture-field', '');
+      expect(isEditableTarget(div)).toBeTrue();
+    });
   });
 });

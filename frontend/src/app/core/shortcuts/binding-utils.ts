@@ -240,6 +240,11 @@ export function formatBindingForDisplay(binding: string, isMac: boolean): string
  * True when the event target is a text-input surface where shortcuts
  * should not fire. Matches ASEPR's `shouldIgnoreEvent` and the existing
  * `?`-overlay check in `document-shell.component.ts`.
+ *
+ * Custom capture surfaces (e.g. the shortcut-rebind faux-input that
+ * cannot use `<input>` because it needs to render Bootstrap-Icons
+ * children) opt in via the `data-capture-field` attribute so the
+ * global dispatcher bails on their keystrokes.
  */
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!target || !(target instanceof HTMLElement)) {
@@ -249,5 +254,11 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   if (tag === 'input' || tag === 'textarea' || tag === 'select') {
     return true;
   }
-  return target.isContentEditable;
+  if (target.isContentEditable) {
+    return true;
+  }
+  if (target.hasAttribute('data-capture-field')) {
+    return true;
+  }
+  return false;
 }

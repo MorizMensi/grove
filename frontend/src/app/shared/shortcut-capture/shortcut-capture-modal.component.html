@@ -1,0 +1,47 @@
+@if (open() && command(); as cmd) {
+  <grove-modal [labelledBy]="titleId" (closed)="onClose()">
+    <header class="header">
+      <h2 [id]="titleId" class="title">Set keyboard shortcut</h2>
+    </header>
+    <div class="body">
+      <p class="description">
+        Recording shortcut for <strong>{{ cmd.title }}</strong>.
+        @if (hasCurrentBinding()) {
+          Currently <span class="inline-binding" [innerHTML]="currentBindingDisplay()"></span>.
+        } @else {
+          No shortcut set.
+        }
+      </p>
+      <div
+        class="capture-field"
+        [class.has-conflict]="conflictId() !== null"
+        [class.staged]="!!stagedBinding()"
+        role="textbox"
+        aria-readonly="true"
+        aria-label="Press a key combination"
+        tabindex="0"
+        data-capture-field
+        (keydown)="onCaptureKeydown($event)"
+        (keyup)="onCaptureKeyup($event)"
+      >
+        @if (stagedBinding()) {
+          <span class="combo" [innerHTML]="stagedDisplay()"></span>
+        } @else {
+          <span class="placeholder">Press a key combination…</span>
+        }
+      </div>
+      @if (conflictId()) {
+        <div class="conflict">
+          Already used by <strong>{{ conflictTitle() }}</strong>.
+          <button type="button" class="override" (click)="commitStaged(true)">
+            Override
+          </button>
+        </div>
+      }
+    </div>
+    <footer class="hint">
+      <span>Release all keys to confirm.</span>
+      <span><kbd>Esc</kbd> cancels.</span>
+    </footer>
+  </grove-modal>
+}

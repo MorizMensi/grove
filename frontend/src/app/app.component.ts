@@ -5,16 +5,23 @@ import { ShortcutService } from './core/shortcuts/shortcut.service';
 import { CommandRegistryService } from './core/shortcuts/command-registry.service';
 import { CommandPaletteComponent } from './shared/command-palette/command-palette.component';
 import { CommandPaletteService } from './shared/command-palette/command-palette.service';
+import { ShortcutCaptureModalComponent } from './shared/shortcut-capture/shortcut-capture-modal.component';
 import { READONLY_COMMANDS } from './core/shortcuts/default-commands';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, LiveRegionComponent, CommandPaletteComponent],
+  imports: [
+    RouterOutlet,
+    LiveRegionComponent,
+    CommandPaletteComponent,
+    ShortcutCaptureModalComponent,
+  ],
   template: `
     <router-outlet />
     <app-live-region />
     <app-command-palette />
+    <grove-shortcut-capture-modal />
   `,
   styles: [':host { display: block; }'],
 })
