@@ -34,6 +34,7 @@ import {
 export class ModalComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly labelledBy = input<string | null>(null);
   readonly label = input<string | null>(null);
+  readonly describedBy = input<string | null>(null);
   readonly verticalAlign = input<'center' | 'top'>('center');
   readonly closed = output<void>();
 

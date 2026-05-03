@@ -5,11 +5,12 @@ import {
   ElementRef,
   HostListener,
   OnDestroy,
-  ViewChild,
   computed,
+  inject,
   input,
   output,
 } from '@angular/core';
+import { ModalComponent } from '../modal/modal.component';
 
 export interface DialogAction {
   id: string;
@@ -22,65 +23,41 @@ let uid = 0;
 @Component({
   selector: 'app-confirm-dialog',
   standalone: true,
+  imports: [ModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="backdrop" (click)="onBackdrop()">
-      <div
-        #dialog
-        class="dialog"
-        role="dialog"
-        aria-modal="true"
-        [attr.aria-labelledby]="titleId"
-        [attr.aria-describedby]="bodyId"
-        (click)="$event.stopPropagation()"
-      >
-        <h2 [id]="titleId" class="title">{{ title() }}</h2>
-        <p [id]="bodyId" class="body">{{ body() }}</p>
-        <div class="actions">
-          @for (action of actions(); track action.id) {
-            <button
-              type="button"
-              class="action"
-              [class.primary]="action.primary"
-              (click)="emit(action.id)"
-            >{{ action.label }}</button>
-          }
-        </div>
+    <grove-modal
+      [labelledBy]="titleId"
+      [describedBy]="bodyId"
+      (closed)="emit('cancel')"
+    >
+      <h2 [id]="titleId" class="title">{{ title() }}</h2>
+      <p [id]="bodyId" class="body">{{ body() }}</p>
+      <div class="actions">
+        @for (action of actions(); track action.id) {
+          <button
+            type="button"
+            class="action"
+            [class.primary]="action.primary"
+            (click)="emit(action.id)"
+          >{{ action.label }}</button>
+        }
       </div>
-    </div>
+    </grove-modal>
   `,
   styles: [
     `
-      .backdrop {
-        position: fixed;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.35);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 1000;
-      }
-      .dialog {
-        background: var(--color-bg-surface);
-        color: var(--color-text-primary);
-        border: 1px solid var(--color-border-default);
-        border-radius: var(--radius-md);
-        padding: var(--space-5) var(--space-6);
-        min-width: 20rem;
-        max-width: 32rem;
-        box-shadow: var(--shadow-lg);
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-4);
+      :host {
+        --modal-width: min(32rem, calc(100vw - 2rem));
       }
       .title {
-        margin: 0;
+        margin: var(--space-5) var(--space-6) 0;
         font-size: var(--font-size-base);
         font-weight: var(--font-weight-semibold);
         color: var(--color-text-heading);
       }
       .body {
-        margin: 0;
+        margin: var(--space-3) var(--space-6) 0;
         font-size: var(--font-size-sm);
         color: var(--color-text-secondary);
       }
@@ -88,6 +65,7 @@ let uid = 0;
         display: flex;
         justify-content: flex-end;
         gap: var(--space-2);
+        padding: var(--space-4) var(--space-6);
       }
       .action {
         padding: var(--space-2) var(--space-4);
@@ -129,13 +107,14 @@ export class ConfirmDialogComponent implements AfterViewInit, OnDestroy {
   readonly titleId = `dlg-title-${++uid}`;
   readonly bodyId = `dlg-body-${uid}`;
 
+  private readonly elementRef = inject(ElementRef);
   private readonly primary = computed(() => this.actions().find((a) => a.primary));
-
-  @ViewChild('dialog', { static: true }) dialogRef!: ElementRef<HTMLElement>;
 
   private resolved = false;
 
   ngAfterViewInit(): void {
+    // Modal auto-focuses the first focusable; override to prefer the
+    // primary action if it isn't the first button.
     queueMicrotask(() => this.focusPrimaryOrFirst());
   }
 
@@ -150,46 +129,21 @@ export class ConfirmDialogComponent implements AfterViewInit, OnDestroy {
     this.choice.emit(id);
   }
 
-  onBackdrop(): void {
-    this.emit('cancel');
-  }
-
-  @HostListener('document:keydown.escape', ['$event'])
-  onEsc(event: KeyboardEvent): void {
-    event.preventDefault();
-    this.emit('cancel');
-  }
-
+  // Esc + backdrop close + Tab focus trap are owned by <grove-modal>.
+  // Only Enter-on-primary lives here because it needs domain awareness
+  // of which action is the default.
   @HostListener('document:keydown.enter', ['$event'])
   onEnter(event: KeyboardEvent): void {
     const target = event.target as HTMLElement | null;
+    const host = this.elementRef.nativeElement as HTMLElement;
     // If a button has focus, let its click fire naturally.
-    if (target && target.tagName === 'BUTTON' && this.dialogRef.nativeElement.contains(target)) {
+    if (target && target.tagName === 'BUTTON' && host.contains(target)) {
       return;
     }
     const primary = this.primary();
     if (!primary) { return; }
     event.preventDefault();
     this.emit(primary.id);
-  }
-
-  @HostListener('document:keydown.tab', ['$event'])
-  onTab(event: KeyboardEvent): void {
-    const focusables = this.focusables();
-    if (focusables.length === 0) { return; }
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    const active = document.activeElement as HTMLElement | null;
-    if (event.shiftKey && active === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault();
-      first.focus();
-    } else if (active && !this.dialogRef.nativeElement.contains(active)) {
-      event.preventDefault();
-      first.focus();
-    }
   }
 
   private focusPrimaryOrFirst(): void {
@@ -203,8 +157,9 @@ export class ConfirmDialogComponent implements AfterViewInit, OnDestroy {
   }
 
   private focusables(): HTMLElement[] {
+    const host = this.elementRef.nativeElement as HTMLElement;
     return Array.from(
-      this.dialogRef.nativeElement.querySelectorAll<HTMLElement>(
+      host.querySelectorAll<HTMLElement>(
         'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
       ),
     );

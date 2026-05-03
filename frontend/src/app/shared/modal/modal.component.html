@@ -10,6 +10,7 @@
     aria-modal="true"
     [attr.aria-labelledby]="labelledBy()"
     [attr.aria-label]="labelledBy() ? null : label()"
+    [attr.aria-describedby]="describedBy()"
   >
     <ng-content />
   </div>
