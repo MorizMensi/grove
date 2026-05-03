@@ -1,0 +1,63 @@
+@if (open()) {
+  <div class="backdrop" (click)="onBackdrop()">
+    <div
+      class="palette"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Command palette"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="search">
+        <input
+          #input
+          type="text"
+          class="search-input"
+          placeholder="Type a command…"
+          autocomplete="off"
+          spellcheck="false"
+          role="combobox"
+          aria-expanded="true"
+          aria-autocomplete="list"
+          aria-controls="palette-listbox"
+          [attr.aria-activedescendant]="results().length ? 'palette-item-' + activeIndex() : null"
+          [value]="query()"
+          (input)="onQueryInput($any($event.target).value)"
+        />
+      </div>
+      <ul
+        #listbox
+        id="palette-listbox"
+        class="results"
+        role="listbox"
+      >
+        @for (cmd of results(); track trackById($index, cmd); let i = $index) {
+          <li
+            [id]="'palette-item-' + i"
+            class="result"
+            role="option"
+            [class.active]="i === activeIndex()"
+            [attr.aria-selected]="i === activeIndex()"
+            (mouseenter)="onMouseEnter(i)"
+            (click)="onItemClick(cmd)"
+          >
+            <div class="text">
+              <span class="title">{{ cmd.title }}</span>
+              @if (cmd.description) {
+                <span class="description">{{ cmd.description }}</span>
+              }
+            </div>
+            <span class="binding" [innerHTML]="bindingFor(cmd)"></span>
+          </li>
+        }
+        @if (results().length === 0) {
+          <li class="empty">No commands match "{{ query() }}"</li>
+        }
+      </ul>
+      <footer class="hint">
+        <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+        <span><kbd>↵</kbd> run</span>
+        <span><kbd>Esc</kbd> close</span>
+      </footer>
+    </div>
+  </div>
+}

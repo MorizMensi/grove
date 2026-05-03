@@ -5,68 +5,85 @@ import {
   ElementRef,
   HostListener,
   ViewChild,
-  input,
+  computed,
+  inject,
   output,
 } from '@angular/core';
-import { MdNodeComponent } from '../doclang/md-node.component';
+import type { Command, CommandCategory } from '../../core/shortcuts/command';
+import { CommandRegistryService } from '../../core/shortcuts/command-registry.service';
+import { ShortcutEditRowComponent } from './shortcut-edit-row.component';
 
 let uid = 0;
 
+interface Group {
+  category: CommandCategory;
+  commands: readonly Command[];
+}
+
+const CATEGORY_ORDER: readonly CommandCategory[] = [
+  'View',
+  'Navigation',
+  'File',
+  'Edit',
+  'Sidebar',
+  'Editor',
+];
+
 /**
- * Modal that lists keyboard shortcuts. Markdown is rendered through the
- * `md-node` doclang pipeline so the overlay inherits the wiki's theming
- * for tables, headings, and inline code.
+ * Modal that lists keyboard shortcuts grouped by category. Sourced
+ * directly from the central `CommandRegistryService` so help and
+ * dispatcher stay in sync; the per-row `ShortcutEditRowComponent`
+ * handles inline rebinding for non-readonly commands.
  *
- * Mirrors `ConfirmDialogComponent`'s structural conventions: backdrop +
- * dialog card, ARIA `role="dialog"` + `aria-modal="true"`, escape-to-close,
- * and a tab focus trap. This is a passive viewer, not a confirmation, so
- * it lives outside `DialogService` and is mounted inline by
- * `DocumentShellComponent`.
+ * Mirrors `ConfirmDialogComponent`'s structural conventions: backdrop
+ * + dialog card, ARIA `role="dialog"` + `aria-modal="true"`,
+ * escape-to-close, and a tab focus trap.
  */
 @Component({
   selector: 'grove-help-dialog',
   standalone: true,
-  imports: [MdNodeComponent],
+  imports: [ShortcutEditRowComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <div class="backdrop" (click)="onBackdrop()">
-      <div
-        #dialog
-        class="dialog"
-        role="dialog"
-        aria-modal="true"
-        [attr.aria-labelledby]="titleId"
-        (click)="$event.stopPropagation()"
-      >
-        <header class="header">
-          <h2 [id]="titleId" class="title">Keyboard shortcuts</h2>
-          <button
-            #closeButton
-            type="button"
-            class="close"
-            aria-label="Close"
-            (click)="onClose()"
-          >&times;</button>
-        </header>
-        <div class="body">
-          <md-node [markdown]="markdown()"></md-node>
-        </div>
-      </div>
-    </div>
-  `,
+  templateUrl: './help-dialog.component.html',
   styleUrl: './help-dialog.component.scss',
 })
 export class HelpDialogComponent implements AfterViewInit {
-  readonly markdown = input.required<string>();
+  private readonly registry = inject(CommandRegistryService);
+
   readonly closed = output<void>();
 
   readonly titleId = `help-title-${++uid}`;
+  readonly isMac = /Mac|iPhone|iPad|iPod/i.test(
+    typeof navigator !== 'undefined' ? navigator.platform || navigator.userAgent : ''
+  );
+
+  readonly groups = computed<Group[]>(() => {
+    const byCategory = new Map<CommandCategory, Command[]>();
+    for (const cmd of this.registry.commands()) {
+      const list = byCategory.get(cmd.category) ?? [];
+      list.push(cmd);
+      byCategory.set(cmd.category, list);
+    }
+    return CATEGORY_ORDER.flatMap<Group>((category) => {
+      const commands = byCategory.get(category);
+      if (!commands || commands.length === 0) return [];
+      return [{ category, commands }];
+    });
+  });
 
   @ViewChild('dialog', { static: true }) dialogRef!: ElementRef<HTMLElement>;
   @ViewChild('closeButton', { static: true }) closeRef!: ElementRef<HTMLButtonElement>;
 
   ngAfterViewInit(): void {
     queueMicrotask(() => this.closeRef.nativeElement.focus());
+  }
+
+  trackByCategory(_i: number, g: Group): string {
+    return g.category;
+  }
+
+  trackById(_i: number, cmd: Command): string {
+    return cmd.id;
   }
 
   onBackdrop(): void {

@@ -11,6 +11,8 @@ import { CapabilitiesService } from '../../core/services/capabilities.service';
 import { DocumentService } from '../../core/services/document.service';
 import { LiveRegionService } from '../../shared/live-region/live-region.service';
 import { DialogService } from '../../shared/confirm-dialog/dialog.service';
+import { ShortcutService } from '../../core/shortcuts/shortcut.service';
+import { CommandRegistryService } from '../../core/shortcuts/command-registry.service';
 
 function setup(opts: { editsEnabled: boolean, saveFile?: any, getRawFile?: any, confirm?: any, announce?: any } = { editsEnabled: false }) {
   const capStub = {
@@ -50,23 +52,29 @@ function setup(opts: { editsEnabled: boolean, saveFile?: any, getRawFile?: any, 
       { provide: LiveRegionService, useValue: liveStub },
     ],
   });
+  // Reset cross-test registry state so commands from other component
+  // tests don't bleed in.
+  TestBed.inject(CommandRegistryService).clear();
   const fixture = TestBed.createComponent(DocumentShellComponent);
-  // Don't trigger ngOnInit's subscription chain — we only want the
-  // component instance for direct method calls.
+  // Trigger ngOnInit so the shell registers its commands with the
+  // ShortcutService. The route stub yields EMPTY so the subscription
+  // chain has nothing to do.
+  fixture.detectChanges();
   return { fixture, component: fixture.componentInstance };
 }
 
 /**
- * Focused spec for the global keyboard shortcuts wired into
- * `DocumentShellComponent.onGlobalKeydown`. The shell has many DI deps;
- * we stub the minimum surface so the component can be constructed and
- * the keydown handler exercised directly.
+ * Focused spec for the global keyboard shortcuts the shell registers
+ * with the central command registry. We invoke the dispatcher
+ * directly (rather than relying on the document listener attached at
+ * `AppComponent`) so behavior is testable without bootstrapping the
+ * whole app.
  */
 describe('DocumentShellComponent — global keyboard shortcuts', () => {
 
-  function dispatch(component: DocumentShellComponent, init: KeyboardEventInit): KeyboardEvent {
+  function dispatch(_component: DocumentShellComponent, init: KeyboardEventInit): KeyboardEvent {
     const event = new KeyboardEvent('keydown', { cancelable: true, ...init });
-    component.onGlobalKeydown(event);
+    TestBed.inject(ShortcutService).dispatch(event);
     return event;
   }
 
@@ -199,9 +207,11 @@ describe('DocumentShellComponent — global keyboard shortcuts', () => {
 
     const input = document.createElement('input');
     document.body.appendChild(input);
+    input.focus();
+    expect(document.activeElement).toBe(input);
+
     const event = new KeyboardEvent('keydown', { key: '?', cancelable: true });
-    Object.defineProperty(event, 'target', { value: input });
-    component.onGlobalKeydown(event);
+    TestBed.inject(ShortcutService).dispatch(event);
 
     expect(component.helpOpen()).toBeFalse();
     document.body.removeChild(input);

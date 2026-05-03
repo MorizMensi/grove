@@ -1,0 +1,34 @@
+<div class="backdrop" (click)="onBackdrop()">
+  <div
+    #dialog
+    class="dialog"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-labelledby]="titleId"
+    (click)="$event.stopPropagation()"
+  >
+    <header class="header">
+      <h2 [id]="titleId" class="title">Keyboard shortcuts</h2>
+      <button
+        #closeButton
+        type="button"
+        class="close"
+        aria-label="Close"
+        (click)="onClose()"
+      >&times;</button>
+    </header>
+    <div class="body">
+      @for (group of groups(); track trackByCategory($index, group)) {
+        <section class="group">
+          <h3 class="group-title">{{ group.category }}</h3>
+          @for (cmd of group.commands; track trackById($index, cmd)) {
+            <grove-shortcut-edit-row [command]="cmd" [isMac]="isMac" />
+          }
+        </section>
+      }
+      @if (groups().length === 0) {
+        <p class="empty">No shortcuts registered.</p>
+      }
+    </div>
+  </div>
+</div>

@@ -1,0 +1,151 @@
+import { TestBed } from '@angular/core/testing';
+import type { Command } from './command';
+import { CommandRegistryService } from './command-registry.service';
+import { ShortcutService } from './shortcut.service';
+
+const STORAGE_KEY = 'shortcutBindings';
+
+function cmd(partial: Partial<Command> & Pick<Command, 'id'>): Command {
+  return {
+    title: partial.id,
+    category: 'View',
+    scopes: ['global'],
+    defaultBinding: null,
+    run: () => undefined,
+    ...partial,
+  };
+}
+
+describe('ShortcutService', () => {
+  let registry: CommandRegistryService;
+  let service: ShortcutService;
+
+  beforeEach(() => {
+    localStorage.removeItem(STORAGE_KEY);
+    TestBed.configureTestingModule({
+      providers: [CommandRegistryService, ShortcutService],
+    });
+    registry = TestBed.inject(CommandRegistryService);
+  });
+
+  function instantiate() {
+    service = TestBed.inject(ShortcutService);
+  }
+
+  it('returns the default binding when nothing is overridden', () => {
+    registry.register([cmd({ id: 'view.zen', defaultBinding: 'Alt+Z' })]);
+    instantiate();
+    expect(service.getBinding('view.zen')).toBe('Alt+Z');
+    expect(service.isCustom('view.zen')).toBeFalse();
+  });
+
+  it('persists overrides to localStorage and resolves them after reload', () => {
+    registry.register([cmd({ id: 'view.zen', defaultBinding: 'Alt+Z' })]);
+    instantiate();
+    expect(service.setBinding('view.zen', 'Alt+Y').ok).toBeTrue();
+    expect(service.getBinding('view.zen')).toBe('Alt+Y');
+    expect(service.isCustom('view.zen')).toBeTrue();
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual({
+      'view.zen': 'Alt+Y',
+    });
+
+    // New instance picks up the override from storage.
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [CommandRegistryService, ShortcutService],
+    });
+    const registry2 = TestBed.inject(CommandRegistryService);
+    registry2.register([cmd({ id: 'view.zen', defaultBinding: 'Alt+Z' })]);
+    const service2 = TestBed.inject(ShortcutService);
+    expect(service2.getBinding('view.zen')).toBe('Alt+Y');
+  });
+
+  it('rejects conflicting bindings within overlapping scopes', () => {
+    registry.register([
+      cmd({ id: 'a', scopes: ['global'], defaultBinding: 'Alt+Z' }),
+      cmd({ id: 'b', scopes: ['global'], defaultBinding: 'Alt+Y' }),
+    ]);
+    instantiate();
+    const result = service.setBinding('b', 'Alt+Z');
+    expect(result.ok).toBeFalse();
+    expect(result.conflictId).toBe('a');
+    expect(service.getBinding('b')).toBe('Alt+Y');
+  });
+
+  it('allows the same key in disjoint scopes', () => {
+    registry.register([
+      cmd({ id: 'sidebar.del', scopes: ['sidebar'], defaultBinding: 'Delete' }),
+      cmd({ id: 'editor.del', scopes: ['editor'], defaultBinding: null }),
+    ]);
+    instantiate();
+    expect(service.setBinding('editor.del', 'Delete').ok).toBeTrue();
+    expect(service.getBinding('editor.del')).toBe('Delete');
+  });
+
+  it('resetBinding drops the override', () => {
+    registry.register([cmd({ id: 'view.zen', defaultBinding: 'Alt+Z' })]);
+    instantiate();
+    service.setBinding('view.zen', 'Alt+Y');
+    expect(service.isCustom('view.zen')).toBeTrue();
+    service.resetBinding('view.zen');
+    expect(service.isCustom('view.zen')).toBeFalse();
+    expect(service.getBinding('view.zen')).toBe('Alt+Z');
+  });
+
+  it('clearBinding records an explicit unbind (empty string)', () => {
+    registry.register([cmd({ id: 'view.zen', defaultBinding: 'Alt+Z' })]);
+    instantiate();
+    service.clearBinding('view.zen');
+    expect(service.getBinding('view.zen')).toBe('');
+    expect(service.isCustom('view.zen')).toBeTrue();
+  });
+
+  it('setting a binding equal to the default removes the override', () => {
+    registry.register([cmd({ id: 'view.zen', defaultBinding: 'Alt+Z' })]);
+    instantiate();
+    service.setBinding('view.zen', 'Alt+Y');
+    expect(service.isCustom('view.zen')).toBeTrue();
+    service.setBinding('view.zen', 'Alt+Z');
+    expect(service.isCustom('view.zen')).toBeFalse();
+  });
+
+  it('normalizes input bindings before storing', () => {
+    registry.register([cmd({ id: 'view.zen', defaultBinding: 'Alt+Z' })]);
+    instantiate();
+    service.setBinding('view.zen', 'shift+alt+k');
+    expect(service.getBinding('view.zen')).toBe('Alt+Shift+K');
+  });
+
+  it('resolveBinding maps a key to the command id within active scopes', () => {
+    registry.register([
+      cmd({ id: 'view.zen', scopes: ['global'], defaultBinding: 'Alt+Z' }),
+      cmd({ id: 'sidebar.new', scopes: ['sidebar'], defaultBinding: 'Alt+N' }),
+    ]);
+    instantiate();
+    expect(service.resolveBinding('Alt+Z', ['global'])).toBe('view.zen');
+    expect(service.resolveBinding('Alt+N', ['global'])).toBeNull();
+    expect(service.resolveBinding('Alt+N', ['global', 'sidebar'])).toBe(
+      'sidebar.new'
+    );
+  });
+
+  it('survives unparseable localStorage state without throwing', () => {
+    localStorage.setItem(STORAGE_KEY, 'not-json{');
+    registry.register([cmd({ id: 'view.zen', defaultBinding: 'Alt+Z' })]);
+    expect(() => instantiate()).not.toThrow();
+    expect(service.getBinding('view.zen')).toBe('Alt+Z');
+  });
+
+  it('persistence is soft — write failures do not throw', () => {
+    registry.register([cmd({ id: 'view.zen', defaultBinding: 'Alt+Z' })]);
+    instantiate();
+    const original = Storage.prototype.setItem;
+    spyOn(Storage.prototype, 'setItem').and.callFake(() => {
+      throw new Error('quota');
+    });
+    expect(() => service.setBinding('view.zen', 'Alt+Y')).not.toThrow();
+    // In-memory state still updated.
+    expect(service.getBinding('view.zen')).toBe('Alt+Y');
+    Storage.prototype.setItem = original;
+  });
+});

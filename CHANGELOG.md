@@ -18,6 +18,16 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Command palette (`Cmd+K` / `Ctrl+K`) lists every keyboard-driven
+  action with a fuzzy substring filter. Arrow keys navigate, Enter
+  runs, Esc closes. Backed by a central command registry so future
+  commands appear automatically.
+- Rebindable keyboard shortcuts. The help overlay (`?`) now lets you
+  edit any non-readonly binding inline: click the pencil, press the
+  new key combination, then Enter to confirm. Conflicts within the
+  same scope surface an Override prompt. Custom bindings persist in
+  `localStorage`; the reset arrow clears the override and restores
+  the default.
 - Editor scrolls past the end of the document — the last line can be
   brought to the top of the viewport, matching Sublime/VS Code/Obsidian.
 - Zen mode (`Option+Z` / `Alt+Z`) hides the breadcrumb nav and the

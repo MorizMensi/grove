@@ -220,9 +220,6 @@
     }
 
     @if (helpOpen()) {
-        <grove-help-dialog
-            [markdown]="helpContent"
-            (closed)="closeHelp()"
-        />
+        <grove-help-dialog (closed)="closeHelp()" />
     }
 </div>

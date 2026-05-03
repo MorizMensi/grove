@@ -8,6 +8,8 @@ import { FileSidebarComponent } from './file-sidebar.component';
 import { DocumentService, DocumentEntry } from '../../core/services/document.service';
 import { DialogService } from '../confirm-dialog/dialog.service';
 import { LiveRegionService } from '../live-region/live-region.service';
+import { ShortcutService } from '../../core/shortcuts/shortcut.service';
+import { CommandRegistryService } from '../../core/shortcuts/command-registry.service';
 
 describe('FileSidebarComponent', () => {
   const entries: DocumentEntry[] = [
@@ -47,6 +49,8 @@ describe('FileSidebarComponent', () => {
       ],
     });
 
+    // Reset cross-test registry state.
+    TestBed.inject(CommandRegistryService).clear();
     fixture = TestBed.createComponent(FileSidebarComponent);
     fixture.componentRef.setInput('entries', opts.entries ?? entries);
     fixture.componentRef.setInput('currentPath', opts.currentPath ?? 'folder/alpha');
@@ -327,20 +331,26 @@ describe('FileSidebarComponent', () => {
 
   it('Alt+N opens the create input when canEdit=true', () => {
     setup({ canEdit: true });
-    document.dispatchEvent(new KeyboardEvent('keydown', { altKey: true, code: 'KeyN', key: 'n' }));
+    TestBed.inject(ShortcutService).dispatch(
+      new KeyboardEvent('keydown', { altKey: true, code: 'KeyN', key: 'n', cancelable: true })
+    );
     expect(component.creating()).not.toBeNull();
     expect(component.creating()?.kind).toBe('file');
   });
 
   it('Alt+N is a no-op when canEdit=false', () => {
     setup({ canEdit: false });
-    document.dispatchEvent(new KeyboardEvent('keydown', { altKey: true, code: 'KeyN', key: 'n' }));
+    TestBed.inject(ShortcutService).dispatch(
+      new KeyboardEvent('keydown', { altKey: true, code: 'KeyN', key: 'n', cancelable: true })
+    );
     expect(component.creating()).toBeNull();
   });
 
   it('Option+N (macOS dead-key tilde) also opens the create input', () => {
     setup({ canEdit: true });
-    document.dispatchEvent(new KeyboardEvent('keydown', { altKey: true, code: 'KeyN', key: '˜' }));
+    TestBed.inject(ShortcutService).dispatch(
+      new KeyboardEvent('keydown', { altKey: true, code: 'KeyN', key: '˜', cancelable: true })
+    );
     expect(component.creating()).not.toBeNull();
   });
 });

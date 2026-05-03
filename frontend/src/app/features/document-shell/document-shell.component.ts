@@ -32,8 +32,11 @@ import { SaveService } from "../editor/save.service";
 import { DialogService } from "../../shared/confirm-dialog/dialog.service";
 import { LiveRegionService } from "../../shared/live-region/live-region.service";
 import { HelpDialogComponent } from "../../shared/help-dialog/help-dialog.component";
-import { HELP_MARKDOWN } from "../../shared/help-dialog/help-content";
 import { FileSidebarComponent } from "../../shared/file-sidebar/file-sidebar.component";
+import { CommandRegistryService } from "../../core/shortcuts/command-registry.service";
+import { ShortcutService } from "../../core/shortcuts/shortcut.service";
+import { isEditableTarget } from "../../core/shortcuts/binding-utils";
+import type { Command } from "../../core/shortcuts/command";
 
 type ShellMode = "loading" | "directory" | "file" | "file-edit" | "not-found";
 
@@ -69,6 +72,8 @@ export class DocumentShellComponent implements OnInit {
   private readonly saveService = inject(SaveService);
   private readonly dialog = inject(DialogService);
   private readonly live = inject(LiveRegionService);
+  private readonly commandRegistry = inject(CommandRegistryService);
+  private readonly shortcuts = inject(ShortcutService);
 
   readonly capabilities = this.capabilitiesService.capabilities;
   readonly siteName = this.documentService.siteName;
@@ -89,7 +94,6 @@ export class DocumentShellComponent implements OnInit {
   readonly sidebarOpen = signal(this.isDesktopViewport());
   readonly zenMode = signal(false);
   readonly helpOpen = signal(false);
-  readonly helpContent = HELP_MARKDOWN;
   parentPath = "";
   readonly extension = signal<string>("");
   readonly viewerMode = signal<ViewerMode>("preview");
@@ -124,6 +128,7 @@ export class DocumentShellComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.registerShellCommands();
     this.route.url
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((segments) => {
@@ -461,59 +466,55 @@ export class DocumentShellComponent implements OnInit {
 
   // ---------- Global keyboard shortcuts ----------
 
-  @HostListener("document:keydown", ["$event"])
-  onGlobalKeydown(event: KeyboardEvent): void {
-    // Zen mode (Option+Z / Alt+Z). Works in any mode and regardless of edit
-    // capability — it's a presentation toggle, not a write action. Matches
-    // both the physical KeyZ position (US-QWERTY) and the resulting key
-    // string, including the macOS dead-key result `Ω` produced by Option+Z
-    // on US/UK layouts.
-    if (event.altKey && !event.metaKey && !event.ctrlKey && this.isPhysicalKey(event, "KeyZ", "z", "Ω", "ω")) {
-      event.preventDefault();
-      this.toggleZenMode();
-      return;
-    }
-
-    // Cmd+E (macOS) / Ctrl+E (other) — toggle edit mode for the current file.
-    // Mirrors the pencil button. Edit-gated. Browser default for Cmd+E ("use
-    // selection for find" on macOS Safari) is suppressed; the focused web
-    // app owns this binding here, matching Obsidian's convention.
-    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.code === "KeyE") {
-      if (!this.capabilities().supports.edits) { return; }
-      if (!this.isEditableFile()) { return; }
-      if (this.mode !== "file" && this.mode !== "file-edit") { return; }
-      event.preventDefault();
-      this.togglePencil();
-      return;
-    }
-
-    // ? — toggle the keyboard-shortcut help overlay. Suppressed when an
-    // input or contenteditable has focus (so typing `?` in the editor or
-    // the create-file input still inserts the character) and when in
-    // edit mode as belt-and-braces. Toggling matches GitHub/Slack/Linear.
-    if (event.key === "?") {
-      if (this.mode === "file-edit") { return; }
-      const target = event.target as HTMLElement | null;
-      if (target && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable)) { return; }
-      event.preventDefault();
-      this.toggleHelp();
-      return;
-    }
-  }
-
   /**
-   * Match a keyboard event against a physical key code (US-QWERTY based,
-   * e.g. `KeyZ`) AND a list of resulting `event.key` strings. Letters are
-   * compared case-insensitively. Lets handlers stay robust against
-   * non-US layouts and macOS Option dead-key results (Option+Z yields
-   * `Ω`, etc.).
+   * Register the shell's commands with the central registry. The
+   * dispatcher (attached at `AppComponent`) routes matching key events
+   * here. Commands carry their own `when()` predicates so the same
+   * gating that used to live in `onGlobalKeydown` is now per-command.
    */
-  private isPhysicalKey(event: KeyboardEvent, code: string, ...keys: string[]): boolean {
-    if (event.code === code) { return true; }
-    const k = event.key;
-    if (!k) { return false; }
-    const kl = k.toLowerCase();
-    return keys.some((expected) => expected === k || expected.toLowerCase() === kl);
+  private registerShellCommands(): void {
+    const ids = ["view.toggleZen", "view.toggleHelp", "file.toggleEdit"];
+    const commands: Command[] = [
+      {
+        id: "view.toggleZen",
+        title: "Toggle Zen mode",
+        description: "Hide nav and sidebar for distraction-free reading",
+        category: "View",
+        scopes: ["global"],
+        defaultBinding: "Alt+Z",
+        run: () => this.toggleZenMode(),
+      },
+      {
+        id: "view.toggleHelp",
+        title: "Toggle keyboard shortcut help",
+        description: "Show or hide the shortcut overlay",
+        category: "View",
+        scopes: ["global"],
+        // `?` arrives without the Shift modifier in canonical form
+        // (the shifted symbol is encoded in the character itself).
+        defaultBinding: "?",
+        when: () =>
+          this.mode !== "file-edit" &&
+          !isEditableTarget(document.activeElement),
+        run: () => this.toggleHelp(),
+      },
+      {
+        id: "file.toggleEdit",
+        title: "Toggle edit mode",
+        description: "Switch the current file between preview and edit",
+        category: "File",
+        scopes: ["file-view"],
+        // `Mod+E` resolves to Meta on macOS and Ctrl on other platforms.
+        defaultBinding: "Mod+E",
+        when: () =>
+          this.capabilities().supports.edits &&
+          this.isEditableFile() &&
+          (this.mode === "file" || this.mode === "file-edit"),
+        run: () => this.togglePencil(),
+      },
+    ];
+    this.commandRegistry.register(commands);
+    this.destroyRef.onDestroy(() => this.commandRegistry.unregister(ids));
   }
 
   @HostListener("window:beforeunload", ["$event"])

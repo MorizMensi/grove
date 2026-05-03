@@ -21,6 +21,8 @@ import { LiveRegionService } from "../live-region/live-region.service";
 import { titleFromSegment } from "../../core/utils/title-from-segment";
 import { entryQueryParams } from "../../core/utils/entry-link";
 import { iconClass } from "../../core/utils/entry-icon";
+import { CommandRegistryService } from "../../core/shortcuts/command-registry.service";
+import type { Command } from "../../core/shortcuts/command";
 
 /**
  * File-tree sidebar. Headless: receives `entries`, `currentPath`, and
@@ -53,6 +55,7 @@ export class FileSidebarComponent {
   private readonly documentService = inject(DocumentService);
   private readonly dialog = inject(DialogService);
   private readonly live = inject(LiveRegionService);
+  private readonly commandRegistry = inject(CommandRegistryService);
 
   readonly entries = input.required<readonly DocumentEntry[]>();
   readonly currentPath = input.required<string>();
@@ -108,6 +111,33 @@ export class FileSidebarComponent {
         items?.[i]?.focus();
       });
     });
+
+    this.registerSidebarCommands();
+  }
+
+  /**
+   * Register the sidebar's commands. `Alt+N` migrates from a
+   * `@HostListener` to the central registry; gating now lives in the
+   * command's `when()` predicate. Sidebar row keys (Delete / F2 /
+   * Shift+F10) remain on `onRowKeydown` because they only make sense
+   * with row focus and are wired through the row's own `(keydown)`.
+   */
+  private registerSidebarCommands(): void {
+    const ids = ["file.new"];
+    const commands: Command[] = [
+      {
+        id: "file.new",
+        title: "New file in active folder",
+        description: "Open the inline create input in the sidebar",
+        category: "File",
+        scopes: ["sidebar"],
+        defaultBinding: "Alt+N",
+        when: () => this.canEdit(),
+        run: () => this.beginCreate("file", this.parentPath()),
+      },
+    ];
+    this.commandRegistry.register(commands);
+    this.destroyRef.onDestroy(() => this.commandRegistry.unregister(ids));
   }
 
   entryLink(entry: DocumentEntry): string {
@@ -362,21 +392,7 @@ export class FileSidebarComponent {
       });
   }
 
-  // ---------- Global keydown + outside click ----------
-
-  /**
-   * Alt+N — create a new file in the active folder. Edit-gated. Match
-   * by physical key and resulting character so the macOS dead-key
-   * result `˜` (Option+N on US/UK layouts) still triggers.
-   */
-  @HostListener("document:keydown", ["$event"])
-  onGlobalKeydown(event: KeyboardEvent): void {
-    if (!this.canEdit()) { return; }
-    if (!event.altKey || event.metaKey || event.ctrlKey) { return; }
-    if (!this.isPhysicalKey(event, "KeyN", "n", "˜")) { return; }
-    event.preventDefault();
-    this.beginCreate("file", this.parentPath());
-  }
+  // ---------- Outside click ----------
 
   /** Closes the context menu on outside click. */
   @HostListener("document:click", ["$event"])
@@ -386,13 +402,5 @@ export class FileSidebarComponent {
     const target = event.target as HTMLElement | null;
     if (target && target.closest(".context-menu")) { return; }
     this.closeContextMenu(false);
-  }
-
-  private isPhysicalKey(event: KeyboardEvent, code: string, ...keys: string[]): boolean {
-    if (event.code === code) { return true; }
-    const k = event.key;
-    if (!k) { return false; }
-    const kl = k.toLowerCase();
-    return keys.some((expected) => expected === k || expected.toLowerCase() === kl);
   }
 }

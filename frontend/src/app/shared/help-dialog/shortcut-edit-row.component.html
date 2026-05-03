@@ -1,0 +1,51 @@
+<div class="row" [class.readonly]="command().readonly">
+  <div class="text">
+    <span class="title">{{ command().title }}</span>
+    @if (command().description) {
+      <span class="description">{{ command().description }}</span>
+    }
+  </div>
+
+  @if (capturing()) {
+    <div class="capture">
+      <input
+        #captureInput
+        type="text"
+        class="capture-input"
+        readonly
+        [value]="stagedDisplay() || 'Press a key…'"
+        (keydown)="onCaptureKeydown($event)"
+        aria-label="Press a key combination"
+      />
+      @if (conflictId()) {
+        <div class="conflict">
+          Already used by <strong>{{ conflictTitle() }}</strong>.
+          <button type="button" class="override" (click)="commitStaged(true)">Override</button>
+        </div>
+      }
+      <button type="button" class="cancel" (click)="cancelCapture()">Cancel</button>
+    </div>
+  } @else {
+    <span class="binding" [innerHTML]="currentBinding()"></span>
+    @if (!command().readonly) {
+      <span class="actions">
+        @if (isCustom()) {
+          <button
+            type="button"
+            class="reset"
+            title="Reset to default"
+            aria-label="Reset to default"
+            (click)="resetBinding()"
+          >↺</button>
+        }
+        <button
+          type="button"
+          class="edit"
+          title="Edit binding"
+          aria-label="Edit binding"
+          (click)="startCapture()"
+        >✎</button>
+      </span>
+    }
+  }
+</div>
