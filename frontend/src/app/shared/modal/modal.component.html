@@ -1,0 +1,16 @@
+<div
+  class="modal-backdrop"
+  [class.align-top]="verticalAlign() === 'top'"
+  (click)="onBackdropClick($event)"
+>
+  <div
+    #dialog
+    class="modal-dialog"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-labelledby]="labelledBy()"
+    [attr.aria-label]="labelledBy() ? null : label()"
+  >
+    <ng-content />
+  </div>
+</div>
