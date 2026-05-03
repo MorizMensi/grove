@@ -64,7 +64,14 @@ export class ShortcutEditRowComponent {
     this.capturing.set(true);
     this.stagedBinding.set('');
     this.conflictId.set(null);
-    queueMicrotask(() => this.captureInput?.nativeElement.focus());
+    // Two animation frames: queueMicrotask (and setTimeout(0)) can both
+    // fire before Angular's signal-driven CD has rendered the capture
+    // input and populated the @ViewChild — leaving focus on the pencil
+    // button, where keystrokes leak to the global dispatcher instead of
+    // staging a new binding. Mirrors the fix in FileSidebar.beginCreate.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => this.captureInput?.nativeElement.focus())
+    );
   }
 
   cancelCapture(): void {
