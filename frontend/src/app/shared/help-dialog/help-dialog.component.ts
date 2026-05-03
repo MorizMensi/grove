@@ -1,16 +1,13 @@
 import {
-  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
-  HostListener,
-  ViewChild,
   computed,
   inject,
   output,
 } from '@angular/core';
 import type { Command, CommandCategory } from '../../core/shortcuts/command';
 import { CommandRegistryService } from '../../core/shortcuts/command-registry.service';
+import { ModalComponent } from '../modal/modal.component';
 import { ShortcutEditRowComponent } from './shortcut-edit-row.component';
 
 let uid = 0;
@@ -33,21 +30,21 @@ const CATEGORY_ORDER: readonly CommandCategory[] = [
  * Modal that lists keyboard shortcuts grouped by category. Sourced
  * directly from the central `CommandRegistryService` so help and
  * dispatcher stay in sync; the per-row `ShortcutEditRowComponent`
- * handles inline rebinding for non-readonly commands.
+ * handles delegating rebind to the central capture popup.
  *
- * Mirrors `ConfirmDialogComponent`'s structural conventions: backdrop
- * + dialog card, ARIA `role="dialog"` + `aria-modal="true"`,
- * escape-to-close, and a tab focus trap.
+ * Wraps its content in `<grove-modal>` so the backdrop, Esc/backdrop
+ * close, focus trap, and focus restore live in one place shared with
+ * the command palette and confirm dialog.
  */
 @Component({
   selector: 'grove-help-dialog',
   standalone: true,
-  imports: [ShortcutEditRowComponent],
+  imports: [ModalComponent, ShortcutEditRowComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './help-dialog.component.html',
   styleUrl: './help-dialog.component.scss',
 })
-export class HelpDialogComponent implements AfterViewInit {
+export class HelpDialogComponent {
   private readonly registry = inject(CommandRegistryService);
 
   readonly closed = output<void>();
@@ -75,13 +72,6 @@ export class HelpDialogComponent implements AfterViewInit {
     });
   });
 
-  @ViewChild('dialog', { static: true }) dialogRef!: ElementRef<HTMLElement>;
-  @ViewChild('closeButton', { static: true }) closeRef!: ElementRef<HTMLButtonElement>;
-
-  ngAfterViewInit(): void {
-    queueMicrotask(() => this.closeRef.nativeElement.focus());
-  }
-
   trackByCategory(_i: number, g: Group): string {
     return g.category;
   }
@@ -90,44 +80,7 @@ export class HelpDialogComponent implements AfterViewInit {
     return cmd.id;
   }
 
-  onBackdrop(): void {
-    this.closed.emit();
-  }
-
   onClose(): void {
     this.closed.emit();
-  }
-
-  @HostListener('document:keydown.escape', ['$event'])
-  onEsc(event: KeyboardEvent): void {
-    event.preventDefault();
-    this.closed.emit();
-  }
-
-  @HostListener('document:keydown.tab', ['$event'])
-  onTab(event: KeyboardEvent): void {
-    const focusables = this.focusables();
-    if (focusables.length === 0) { return; }
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    const active = document.activeElement as HTMLElement | null;
-    if (event.shiftKey && active === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault();
-      first.focus();
-    } else if (active && !this.dialogRef.nativeElement.contains(active)) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
-
-  private focusables(): HTMLElement[] {
-    return Array.from(
-      this.dialogRef.nativeElement.querySelectorAll<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-      ),
-    );
   }
 }

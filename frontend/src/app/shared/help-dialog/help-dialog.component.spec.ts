@@ -35,7 +35,7 @@ describe('HelpDialogComponent', () => {
 
   it('renders the heading', () => {
     setup();
-    const dialog = fixture.nativeElement.querySelector('.dialog') as HTMLElement;
+    const dialog = fixture.nativeElement.querySelector('.modal-dialog') as HTMLElement;
     expect(dialog.querySelector('.title')?.textContent).toContain('Keyboard shortcuts');
   });
 
@@ -75,14 +75,14 @@ describe('HelpDialogComponent', () => {
 
   it('clicking the backdrop emits closed', () => {
     setup();
-    const backdrop = fixture.nativeElement.querySelector('.backdrop') as HTMLElement;
+    const backdrop = fixture.nativeElement.querySelector('.modal-backdrop') as HTMLElement;
     backdrop.click();
     expect(closes.length).toBe(1);
   });
 
   it('clicking the dialog body does not emit closed', () => {
     setup();
-    const dialog = fixture.nativeElement.querySelector('.dialog') as HTMLElement;
+    const dialog = fixture.nativeElement.querySelector('.modal-dialog') as HTMLElement;
     dialog.click();
     expect(closes.length).toBe(0);
   });

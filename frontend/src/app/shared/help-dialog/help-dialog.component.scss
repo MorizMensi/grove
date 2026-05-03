@@ -1,24 +1,5 @@
-.backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.35);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-}
-
-.dialog {
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-lg);
-  display: flex;
-  flex-direction: column;
-  width: min(40rem, calc(100vw - 2rem));
-  max-height: calc(100vh - 4rem);
-  overflow: hidden;
+:host {
+  --modal-width: min(40rem, calc(100vw - 2rem));
 }
 
 .header {
