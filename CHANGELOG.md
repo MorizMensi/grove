@@ -9,6 +9,15 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `Cmd+E` (Toggle edit mode) now also exits edit mode when pressed
+  inside the editor. Previously the global keydown dispatcher bailed
+  out for any keystroke targeting a `contenteditable` element, so the
+  binding could enter edit mode but never leave it. Commands can now
+  opt in to firing through editable targets via a new
+  `escapesEditableTargets` flag, used by `Mod+E`.
+
 ### Changed
 
 - Rebinding a shortcut now happens in a centered popup with a

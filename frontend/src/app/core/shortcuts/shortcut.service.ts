@@ -154,9 +154,12 @@ export class ShortcutService {
    * of the app":
    *
    * 1. Editable targets (`<input>`, `<textarea>`, `<select>`,
-   *    contenteditable) get the keystroke through untouched. The capture
-   *    input in the rebind UI relies on this so the user can stage a
-   *    binding even when it would match an existing command.
+   *    contenteditable) get the keystroke through untouched, *unless*
+   *    the matching command opts in via `escapesEditableTargets`. The
+   *    capture input in the rebind UI relies on the default so the user
+   *    can stage a binding even when it would match an existing command.
+   *    Toggles like `Mod+E` opt in so they remain reachable from inside
+   *    the editor.
    * 2. Readonly catalog entries (CodeMirror keymap, focus-dependent
    *    sidebar keys) are skipped entirely. They exist so the palette and
    *    help overlay can advertise them; dispatching their no-op `run`
@@ -169,15 +172,16 @@ export class ShortcutService {
    * been preventDefault/stopPropagation'd).
    */
   dispatch(event: KeyboardEvent): boolean {
-    if (isEditableTarget(event.target)) {
-      return false;
-    }
     const eventBinding = bindingFromEvent(event);
     if (!eventBinding) {
       return false;
     }
+    const inEditable = isEditableTarget(event.target);
     for (const cmd of this.registry.all()) {
       if (cmd.readonly) {
+        continue;
+      }
+      if (inEditable && !cmd.escapesEditableTargets) {
         continue;
       }
       if (!this.commandMatches(cmd, eventBinding)) {

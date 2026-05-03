@@ -177,6 +177,30 @@ describe('ShortcutService', () => {
       }
     });
 
+    it('runs a command marked escapesEditableTargets even when focus is in an editable target', () => {
+      const run = jasmine.createSpy('run');
+      registry.register([
+        cmd({
+          id: 'file.toggleEdit',
+          defaultBinding: 'Mod+E',
+          escapesEditableTargets: true,
+          run,
+        }),
+      ]);
+      instantiate();
+      const host = document.createElement('div');
+      host.contentEditable = 'true';
+      document.body.appendChild(host);
+      try {
+        const event = makeKey({ key: 'e', metaKey: true, code: 'KeyE', target: host });
+        expect(service.dispatch(event)).toBeTrue();
+        expect(run).toHaveBeenCalledTimes(1);
+        expect(event.defaultPrevented).toBeTrue();
+      } finally {
+        host.remove();
+      }
+    });
+
     it('skips readonly commands and leaves their bindings to native handlers', () => {
       const run = jasmine.createSpy('run');
       registry.register([

@@ -506,6 +506,9 @@ export class DocumentShellComponent implements OnInit {
         scopes: ["file-view"],
         // `Mod+E` resolves to Meta on macOS and Ctrl on other platforms.
         defaultBinding: "Mod+E",
+        // Must fire from inside the editor (contenteditable surface), or
+        // there'd be no way to leave edit mode by keyboard.
+        escapesEditableTargets: true,
         when: () =>
           this.capabilities().supports.edits &&
           this.isEditableFile() &&
