@@ -65,6 +65,12 @@ export class CommandPaletteComponent {
     });
   });
 
+  /** True when Mod+K on the active row would open the rebind popup. */
+  readonly canRebindActive = computed(() => {
+    const cmd = this.results()[this.activeIndex()];
+    return !!cmd && !cmd.readonly;
+  });
+
   constructor() {
     // Reset filter + selection on every open. Focus is owned by the
     // surrounding <grove-modal> (auto-focuses the first focusable in
