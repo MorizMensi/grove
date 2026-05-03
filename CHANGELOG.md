@@ -45,6 +45,14 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Restore browser-native `Cmd+S` / `Cmd+F` / `Cmd+Z`, `Tab` /
+  `Shift+Tab` focus traversal, and `Esc`-to-close behaviour on dialogs:
+  the shortcut dispatcher no longer matches read-only catalog entries
+  (CodeMirror keymap, sidebar focus-dependent keys), and bails out
+  early when the keystroke target is a text input or contenteditable
+  surface so typed characters are never swallowed. The rebind UI in
+  the help overlay now also focuses its capture input on the first
+  click instead of needing two.
 - `Option+Z` and `Option+N` now resolve their physical key on macOS
   US/UK layouts where the dead-key result (`Ω` and `˜`) used to be
   matched against the literal `z` / `n` and missed.
