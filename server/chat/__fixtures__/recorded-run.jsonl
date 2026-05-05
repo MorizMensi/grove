@@ -1,0 +1,9 @@
+{"type":"system","subtype":"init","session_id":"mock-1","cwd":"/work/grove","model":"claude-opus-4-7","permissionMode":"plan"}
+{"type":"assistant","message":{"id":"asst-1","content":[{"type":"thinking","thinking":"The editor design uses a phase-based plan with checkboxes. The chat surface should mirror that structure."}]}}
+{"type":"assistant","message":{"id":"asst-2","content":[{"type":"tool_use","id":"toolu_01","name":"Read","input":{"file_path":"editor-design.md"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_01","content":"# Editor design\n…","is_error":false}]}}
+{"type":"assistant","message":{"id":"asst-3","content":[{"type":"text","text":"Here's the plan I have in mind: ## Phase 1 — Backend\n\nAdd `server/chat/*` mirroring the `documents.ts` gate order."}]}}
+{"type":"assistant","message":{"id":"asst-4","content":[{"type":"tool_use","id":"toolu_02","name":"Bash","input":{"command":"npm run lint"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_02","content":"frontend/.../block-chip.component.ts:42:7 Error: Unexpected console statement (no-console)\n✖ 1 problem (1 error, 0 warnings)","is_error":true}]}}
+{"type":"assistant","message":{"id":"asst-5","content":[{"type":"text","text":"Lint failed. Here's the cleanup plan."}]}}
+{"type":"result","subtype":"end","duration_ms":152000,"total_cost_usd":0.0123,"usage":{"input_tokens":12000,"output_tokens":4000,"cache_read_input_tokens":8000},"result":"Plan locked. Ready to begin Phase 1."}
