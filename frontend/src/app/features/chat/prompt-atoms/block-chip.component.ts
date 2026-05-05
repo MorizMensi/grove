@@ -1,9 +1,11 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
@@ -27,17 +29,22 @@ export type BlockChipMode =
       [attr.data-category]="category()"
       [class.editing]="editing()"
       [class.dragging]="dragging()"
+      [class.lifted]="lifted()"
       [draggable]="canDrag()"
+      [tabindex]="canFocusForEdit() ? 0 : -1"
       (dragstart)="onDragStart($event)"
       (dragend)="onDragEnd()"
+      (keydown)="onChipKeydown($event)"
     >
       @if (mode() === 'placed' || mode() === 'placed-readonly') {
         <button
           type="button"
           class="handle"
-          [attr.aria-grabbed]="false"
+          [attr.aria-grabbed]="lifted() ? 'true' : 'false'"
           [attr.aria-label]="'Drag handle for ' + (label() ?? 'block')"
           [hidden]="mode() === 'placed-readonly'"
+          (keydown)="onHandleKeydown($event)"
+          (blur)="onHandleBlur()"
         >
           <span aria-hidden="true">⠿</span>
         </button>
@@ -49,10 +56,12 @@ export type BlockChipMode =
 
       @if (editing()) {
         <textarea
+          #editor
           class="body editor"
           [ngModel]="body()"
           (ngModelChange)="bodyChange.emit($event)"
           (blur)="onBlurEditor()"
+          (keydown)="onEditorKeydown($event)"
           rows="3"
           aria-label="Edit block body"
         ></textarea>
@@ -67,7 +76,7 @@ export type BlockChipMode =
             class="icon-btn"
             (click)="toggleEdit()"
             [attr.aria-pressed]="editing()"
-            title="Edit body"
+            title="Edit body (Enter)"
           >
             ✎
           </button>
@@ -115,19 +124,116 @@ export class BlockChipComponent {
   readonly dragStarted = output<void>();
   readonly dragEnded = output<void>();
 
+  /* Keyboard-drag handshake — the parent canvas listens to lift/drop
+   * intents on the handle and reorders accordingly. */
+  readonly liftRequest = output<void>();
+  readonly dropRequest = output<void>();
+  readonly cancelLift = output<void>();
+  readonly nudgeUp = output<void>();
+  readonly nudgeDown = output<void>();
+
+  private readonly editorRef =
+    viewChild<ElementRef<HTMLTextAreaElement>>('editor');
+
   protected readonly editing = signal(false);
   protected readonly dragging = signal(false);
+  protected readonly lifted = signal(false);
+
+  /** Body value at edit-start; restored on Esc. */
+  private snapshot = '';
 
   protected canDrag(): boolean {
-    return this.draggable() && this.mode() !== 'placed-readonly' && !this.editing();
+    return (
+      this.draggable() &&
+      this.mode() !== 'placed-readonly' &&
+      !this.editing() &&
+      !this.lifted()
+    );
+  }
+
+  protected canFocusForEdit(): boolean {
+    return this.mode() === 'placed' && !this.editing();
   }
 
   protected toggleEdit(): void {
-    this.editing.update((v) => !v);
+    if (this.editing()) {
+      this.editing.set(false);
+      return;
+    }
+    this.snapshot = this.body();
+    this.editing.set(true);
+    queueMicrotask(() => this.editorRef()?.nativeElement.focus());
   }
 
   protected onBlurEditor(): void {
     this.editing.set(false);
+  }
+
+  protected onEditorKeydown(ev: KeyboardEvent): void {
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.bodyChange.emit(this.snapshot);
+      this.editing.set(false);
+      return;
+    }
+    if (ev.key === 'Enter' && !ev.shiftKey) {
+      const ta = ev.target as HTMLTextAreaElement;
+      /* Single-line: Enter saves. Multi-line: Enter inserts a newline.
+       * Mirrors the spec's "Enter outside multiline saves" — we treat
+       * "outside multiline" as a body that doesn't yet contain newlines. */
+      if (!ta.value.includes('\n')) {
+        ev.preventDefault();
+        this.editing.set(false);
+      }
+    }
+  }
+
+  protected onChipKeydown(ev: KeyboardEvent): void {
+    if (this.mode() !== 'placed') return;
+    if (this.editing()) return;
+    if (ev.target !== ev.currentTarget) return;
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      this.toggleEdit();
+    }
+  }
+
+  protected onHandleKeydown(ev: KeyboardEvent): void {
+    if (this.mode() !== 'placed') return;
+    if (ev.key === ' ' || ev.code === 'Space') {
+      ev.preventDefault();
+      if (this.lifted()) {
+        this.lifted.set(false);
+        this.dropRequest.emit();
+      } else {
+        this.lifted.set(true);
+        this.liftRequest.emit();
+      }
+      return;
+    }
+    if (ev.key === 'Escape' && this.lifted()) {
+      ev.preventDefault();
+      this.lifted.set(false);
+      this.cancelLift.emit();
+      return;
+    }
+    if (this.lifted()) {
+      if (ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        this.nudgeUp.emit();
+      } else if (ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        this.nudgeDown.emit();
+      }
+    }
+  }
+
+  protected onHandleBlur(): void {
+    if (this.lifted()) {
+      this.lifted.set(false);
+      this.cancelLift.emit();
+    }
   }
 
   protected onDragStart(ev: DragEvent): void {

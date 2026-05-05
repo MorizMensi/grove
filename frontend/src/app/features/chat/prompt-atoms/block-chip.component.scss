@@ -84,6 +84,15 @@
 .chip.editing {
   background: var(--color-bg-surface);
 }
+.chip.lifted {
+  box-shadow: var(--shadow-md);
+  outline: 2px dashed var(--color-border-focus);
+  outline-offset: 2px;
+}
+.chip[tabindex='0']:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
 
 .handle {
   appearance: none;
