@@ -9,7 +9,12 @@ import {
 
 import { BlockChipComponent } from '../prompt-atoms/block-chip.component';
 import { DropIndicatorComponent } from '../prompt-atoms/drop-indicator.component';
+import { FreeformBlockComponent } from '../prompt-atoms/freeform-block.component';
 import type { PlacedBlock } from '@shared/types/chat';
+
+function isFreeform(b: PlacedBlock): boolean {
+  return b.category === null && b.label === null && !b.contextPath;
+}
 
 /**
  * Canvas — the ordered list of placed blocks.
@@ -22,7 +27,7 @@ import type { PlacedBlock } from '@shared/types/chat';
 @Component({
   selector: 'grove-chat-prompt-canvas',
   standalone: true,
-  imports: [BlockChipComponent, DropIndicatorComponent],
+  imports: [BlockChipComponent, DropIndicatorComponent, FreeformBlockComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
@@ -45,16 +50,31 @@ import type { PlacedBlock } from '@shared/types/chat';
             class="row"
             (dragover)="onDragOverGap($event, i + 1)"
           >
-            <grove-chat-block-chip
-              [category]="block.category"
-              [label]="block.label ?? ''"
-              [body]="block.body"
-              [mode]="readonly() ? 'placed-readonly' : 'placed'"
-              (bodyChange)="bodyChange.emit({ instanceId: block.instanceId, body: $event })"
-              (remove)="remove.emit(block.instanceId)"
-              (moveUp)="moveUp.emit(block.instanceId)"
-              (moveDown)="moveDown.emit(block.instanceId)"
-            ></grove-chat-block-chip>
+            @if (isFreeformBlock(block)) {
+              <grove-chat-freeform-block
+                [body]="block.body"
+                [readonly]="readonly()"
+                [autofocus]="block.instanceId === pendingFocus()"
+                [justSplit]="block.instanceId === pendingFocus()"
+                (bodyChange)="bodyChange.emit({ instanceId: block.instanceId, body: $event })"
+                (split)="onSplit(block.instanceId, $event)"
+                (mergeWithPrev)="onMerge(block.instanceId)"
+                (remove)="remove.emit(block.instanceId)"
+                (moveUp)="moveUp.emit(block.instanceId)"
+                (moveDown)="moveDown.emit(block.instanceId)"
+              ></grove-chat-freeform-block>
+            } @else {
+              <grove-chat-block-chip
+                [category]="block.category"
+                [label]="block.label ?? ''"
+                [body]="block.body"
+                [mode]="readonly() ? 'placed-readonly' : 'placed'"
+                (bodyChange)="bodyChange.emit({ instanceId: block.instanceId, body: $event })"
+                (remove)="remove.emit(block.instanceId)"
+                (moveUp)="moveUp.emit(block.instanceId)"
+                (moveDown)="moveDown.emit(block.instanceId)"
+              ></grove-chat-block-chip>
+            }
           </div>
           <grove-chat-drop-indicator [active]="dragOverIndex() === i + 1" />
         }
@@ -107,15 +127,38 @@ import type { PlacedBlock } from '@shared/types/chat';
 export class PromptCanvasComponent {
   readonly canvas = input.required<readonly PlacedBlock[]>();
   readonly readonly = input<boolean>(false);
+  /** instanceId of a block that should grab focus after the next render. */
+  readonly pendingFocus = input<string | null>(null);
 
   readonly bodyChange = output<{ instanceId: string; body: string }>();
   readonly remove = output<string>();
   readonly moveUp = output<string>();
   readonly moveDown = output<string>();
   readonly dropFromPalette = output<{ at: number }>();
+  readonly split = output<{
+    instanceId: string;
+    above: string;
+    below: string;
+  }>();
+  readonly mergeWithPrev = output<{ instanceId: string }>();
 
   protected readonly dragOverIndex = signal<number | null>(null);
   protected readonly dragHovered = computed(() => this.dragOverIndex() !== null);
+
+  protected isFreeformBlock(b: PlacedBlock): boolean {
+    return isFreeform(b);
+  }
+
+  protected onSplit(
+    instanceId: string,
+    payload: { above: string; below: string },
+  ): void {
+    this.split.emit({ instanceId, ...payload });
+  }
+
+  protected onMerge(instanceId: string): void {
+    this.mergeWithPrev.emit({ instanceId });
+  }
 
   protected onDragOverCanvas(ev: DragEvent): void {
     if (!this.acceptsDrop(ev)) return;

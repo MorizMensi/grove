@@ -87,11 +87,14 @@ let counter = 1000;
         </div>
         <grove-chat-prompt-canvas
           [canvas]="canvas()"
+          [pendingFocus]="pendingFocusId()"
           (bodyChange)="onBodyChange($event)"
           (remove)="onRemove($event)"
           (moveUp)="onMoveUp($event)"
           (moveDown)="onMoveDown($event)"
           (dropFromPalette)="onDropFromPalette($event)"
+          (split)="onSplit($event)"
+          (mergeWithPrev)="onMergeWithPrev($event)"
         ></grove-chat-prompt-canvas>
       </section>
 
@@ -234,6 +237,9 @@ export class PromptBuilderComponent implements OnInit {
 
   /** Tracks the source the user is currently dragging from the palette. */
   protected readonly draggingSource = signal<BlockSource | null>(null);
+
+  /** instanceId of a block that should auto-focus after the next render. */
+  protected readonly pendingFocusId = signal<string | null>(null);
 
   constructor() {
     /* Persist a draft whenever any tracked piece of state changes. */
@@ -393,6 +399,23 @@ export class PromptBuilderComponent implements OnInit {
     if (cwd) this.draftsStore.clear(cwd);
   }
 
+  protected onSplit(payload: {
+    instanceId: string;
+    above: string;
+    below: string;
+  }): void {
+    const newId = `placed-${++counter}`;
+    this.canvas.update((c) =>
+      splitFreeformAt(c, { ...payload, newId }),
+    );
+    /* Pulse focus on the new block after the next render. */
+    this.pendingFocusId.set(newId);
+  }
+
+  protected onMergeWithPrev(payload: { instanceId: string }): void {
+    this.canvas.update((c) => mergeFreeformInto(c, payload.instanceId));
+  }
+
   private hydrateFromDraft(draft: PromptSpec): void {
     this.canvas.set(draft.blocks ?? []);
     if (draft.role) this.activeRoleId.set(draft.role);
@@ -428,6 +451,57 @@ function moveBy(
   const next = [...list];
   const [moved] = next.splice(idx, 1);
   next.splice(target, 0, moved);
+  return next;
+}
+
+function splitFreeformAt(
+  list: readonly PlacedBlock[],
+  payload: {
+    instanceId: string;
+    above: string;
+    below: string;
+    newId: string;
+  },
+): readonly PlacedBlock[] {
+  const idx = list.findIndex((b) => b.instanceId === payload.instanceId);
+  if (idx < 0) return list;
+  const orig = list[idx];
+  const above: PlacedBlock = { ...orig, body: payload.above };
+  const below: PlacedBlock = {
+    instanceId: payload.newId,
+    sourceId: null,
+    category: null,
+    label: null,
+    body: payload.below,
+  };
+  const next = [...list];
+  next.splice(idx, 1, above, below);
+  return next;
+}
+
+function mergeFreeformInto(
+  list: readonly PlacedBlock[],
+  instanceId: string,
+): readonly PlacedBlock[] {
+  const idx = list.findIndex((b) => b.instanceId === instanceId);
+  if (idx <= 0) return list;
+  const prev = list[idx - 1];
+  const curr = list[idx];
+  /* Only merge two free-forms; otherwise leave untouched and let
+   * the user use the remove button. */
+  const isFreeform = (b: PlacedBlock) =>
+    b.category === null && b.label === null && !b.contextPath;
+  if (!isFreeform(prev) || !isFreeform(curr)) return list;
+  const merged: PlacedBlock = {
+    ...prev,
+    body: prev.body.length === 0
+      ? curr.body
+      : curr.body.length === 0
+        ? prev.body
+        : `${prev.body}\n${curr.body}`,
+  };
+  const next = [...list];
+  next.splice(idx - 1, 2, merged);
   return next;
 }
 
