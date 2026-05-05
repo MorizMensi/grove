@@ -12,6 +12,7 @@ import type { SpawnOptions } from 'node:child_process';
 
 import {
   SessionManager,
+  TooManyConcurrentError,
   type ChildProcessLike,
   type SessionFrame,
   type SpawnFn,
@@ -310,4 +311,138 @@ test('non-zero exit without abort sets status to error', async () => {
   fake.exitClean(1);
   await sleep(5);
   assert.equal(session.meta.status, 'error');
+});
+
+/* ── Resource caps: concurrency / wall clock / stdout ─────────── */
+
+test('5th concurrent spawn throws TooManyConcurrentError', () => {
+  const { manager } = makeManager([
+    new FakeChild(),
+    new FakeChild(),
+    new FakeChild(),
+    new FakeChild(),
+    new FakeChild(),
+  ]);
+  manager.spawn(REQ);
+  manager.spawn(REQ);
+  manager.spawn(REQ);
+  manager.spawn(REQ);
+  assert.throws(() => manager.spawn(REQ), TooManyConcurrentError);
+});
+
+test('TooManyConcurrentError carries running and cap counts', () => {
+  const { manager } = makeManager(
+    Array.from({ length: 3 }, () => new FakeChild()),
+    { maxConcurrent: 2 },
+  );
+  manager.spawn(REQ);
+  manager.spawn(REQ);
+  try {
+    manager.spawn(REQ);
+    assert.fail('expected throw');
+  } catch (err) {
+    assert.ok(err instanceof TooManyConcurrentError);
+    assert.equal(err.running, 2);
+    assert.equal(err.cap, 2);
+  }
+});
+
+test('cap counts only running sessions, not terminated ones', async () => {
+  const fakes = Array.from({ length: 5 }, () => new FakeChild());
+  const { manager, spawned } = makeManager(fakes);
+  manager.spawn(REQ);
+  manager.spawn(REQ);
+  manager.spawn(REQ);
+  manager.spawn(REQ);
+  /* First session exits cleanly → frees a slot. */
+  spawned[0].exitClean(0);
+  await sleep(5);
+  assert.doesNotThrow(() => manager.spawn(REQ));
+});
+
+test('configurable concurrent cap', () => {
+  const { manager } = makeManager([new FakeChild(), new FakeChild()], {
+    maxConcurrent: 1,
+  });
+  manager.spawn(REQ);
+  assert.throws(() => manager.spawn(REQ), TooManyConcurrentError);
+});
+
+/* Wall-clock cap. We model the 30-min real cap via wallClockMs=30 in
+ * tests so the suite stays fast. */
+test('wall-clock cap flips status to timeout and SIGTERMs', async () => {
+  const fake = new FakeChild({ ignore: ['SIGTERM'] });
+  const { manager } = makeManager([fake], { wallClockMs: 30 });
+  const session = manager.spawn(REQ);
+  await sleep(60);
+  assert.equal(session.meta.status, 'timeout');
+  assert.ok(fake.signals.includes('SIGTERM'));
+  /* Wall-clock skips SIGINT — straight to SIGTERM. */
+  assert.equal(fake.signals.includes('SIGINT'), false);
+});
+
+test('wall-clock SIGTERM-ignoring child receives SIGKILL', async () => {
+  const fake = new FakeChild({ ignore: ['SIGTERM'] });
+  const { manager } = makeManager([fake], {
+    wallClockMs: 20,
+    sigkillAfterMs: 30,
+  });
+  manager.spawn(REQ);
+  await sleep(80);
+  assert.ok(fake.signals.includes('SIGTERM'));
+  assert.ok(fake.signals.includes('SIGKILL'));
+});
+
+test('clean exit before wall clock does not trigger timeout', async () => {
+  const fake = new FakeChild();
+  const { manager } = makeManager([fake], { wallClockMs: 100 });
+  const session = manager.spawn(REQ);
+  fake.exitClean(0);
+  await sleep(150);
+  assert.equal(session.meta.status, 'done');
+  assert.equal(fake.signals.length, 0);
+});
+
+test('terminal frame for a timed-out session has state:timeout', async () => {
+  const fake = new FakeChild();
+  const { manager } = makeManager([fake], {
+    wallClockMs: 20,
+    sigkillAfterMs: 10,
+  });
+  const session = manager.spawn(REQ);
+  const frames = collectFrames(session.emitter);
+  await sleep(80);
+  const status = frames.find((f) => f.event === 'status');
+  assert.ok(status, 'expected status frame');
+  const data = status!.data as { state: string };
+  assert.equal(data.state, 'timeout');
+});
+
+/* Stdout buffer cap. Each frame is a small JSON object; we tune
+ * stdoutCapBytes so a handful of frames trips the bound. */
+test('stdout cap drops oldest frames once exceeded', async () => {
+  const fake = new FakeChild();
+  /* Cap at 30 bytes; each '{"i":N}' is ~7 bytes → ~4 frames fit. */
+  const { manager } = makeManager([fake], { stdoutCapBytes: 30 });
+  const session = manager.spawn(REQ);
+  for (let i = 0; i < 20; i++) fake.emitStdout(`{"i":${i}}\n`);
+  await sleep(10);
+  assert.ok(
+    session.history.length < 20,
+    `expected history to be trimmed, got ${session.history.length}`,
+  );
+  /* Latest frame is preserved. */
+  const last = session.history[session.history.length - 1];
+  assert.deepEqual(last.data, { i: 19 });
+});
+
+test('stdout cap below default does not affect small streams', async () => {
+  const fake = new FakeChild();
+  const { manager } = makeManager([fake]); // default 50 MB
+  const session = manager.spawn(REQ);
+  fake.emitStdout('{"a":1}\n');
+  fake.emitStdout('{"a":2}\n');
+  fake.emitStdout('{"a":3}\n');
+  await sleep(5);
+  assert.equal(session.history.length, 3);
 });
