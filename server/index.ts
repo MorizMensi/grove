@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { documentsRouter } from './documents.js';
 import { openRouter } from './open.js';
 import { capabilitiesRouter } from './capabilities.js';
+import { chatRouter } from './chat/chat-router.js';
+import { createCwdAllowlist } from './chat/cwd-allowlist.js';
 import { CONTENT_URL_PREFIX } from '../shared/content-url.js';
 import type { DisabledSecuritySet } from './security-options.js';
 
@@ -19,6 +21,16 @@ export interface CreateAppOptions {
    * the list of valid flags. Empty / undefined keeps all checks on.
    */
   disabledSecurity?: DisabledSecuritySet;
+  /**
+   * Enables the `/api/chat/*` surface. Without this, both the SPA
+   * route and the API return 404 — chat-disabled instances are
+   * indistinguishable from "not built".
+   */
+  allowChat?: boolean;
+  /** Allowlisted directories for `claude -p` cwd. */
+  chatRoots?: readonly string[];
+  /** Pre-selected cwd for the UI; must be inside a chatRoot. */
+  chatDefaultCwd?: string;
 }
 
 export function createApp(
@@ -47,6 +59,24 @@ export function createApp(
     capabilitiesRouter({
       allowEdits: options.allowEdits,
       gitCommit: options.gitCommit,
+    }),
+  );
+
+  /* Chat surface. Mounted unconditionally so `/api/chat/*` always
+   * resolves to the require-chat gate, which returns 404 when the
+   * --allow-chat flag is absent. The 404 posture is load-bearing: it
+   * matches the SPA's own 404 for /chat when the capability is off, so
+   * a passive attacker cannot fingerprint chat-disabled instances by
+   * comparing response codes. */
+  const chatAllowlist = options.allowChat
+    ? createCwdAllowlist(options.chatRoots ?? [])
+    : undefined;
+  app.use(
+    '/api/chat',
+    chatRouter({
+      allowChat: options.allowChat ?? false,
+      cwdAllowlist: chatAllowlist,
+      defaultCwd: options.chatDefaultCwd,
     }),
   );
 

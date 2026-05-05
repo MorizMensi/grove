@@ -75,6 +75,9 @@ let noOpen = false;
 let allowEdits = false;
 let gitCommit = false;
 let disabledSecurity: DisabledSecuritySet = new Set();
+let allowChat = false;
+const chatRoots: string[] = [];
+let chatDefaultCwd: string | null = null;
 
 for (let i = 0; i < args.length; i++) {
   const arg = args[i];
@@ -91,6 +94,12 @@ for (let i = 0; i < args.length; i++) {
     allowEdits = true;
   } else if (arg === '--git-commit') {
     gitCommit = true;
+  } else if (arg === '--allow-chat') {
+    allowChat = true;
+  } else if (arg === '--chat-root' && args[i + 1]) {
+    chatRoots.push(resolve(args[++i]));
+  } else if (arg === '--chat-default-cwd' && args[i + 1]) {
+    chatDefaultCwd = resolve(args[++i]);
   } else if (arg === '--disable-security' && args[i + 1]) {
     try {
       disabledSecurity = parseDisabledSecurity(args[i + 1], disabledSecurity);
@@ -119,6 +128,14 @@ Options:
                                 the docs folder to resolve to targets
                                 outside it. The addressed path must
                                 still be inside the docs folder.
+  --allow-chat                Enable the /chat surface. Without this,
+                              both /chat and /api/chat/* return 404 so
+                              chat-disabled instances are
+                              indistinguishable from "not built".
+  --chat-root <path>          Directory \`claude -p\` may run inside.
+                              Repeatable. Required with --allow-chat.
+  --chat-default-cwd <path>   Pre-selected cwd in the UI. Must be
+                              under one of the --chat-root entries.
   -h, --help                  Show this help`);
     process.exit(0);
   } else if (!arg.startsWith('-')) {
@@ -129,6 +146,22 @@ Options:
 if (gitCommit && !allowEdits) {
   console.error('Error: --git-commit requires --allow-edits.');
   process.exit(1);
+}
+
+if (allowChat && chatRoots.length === 0) {
+  console.error('Error: --allow-chat requires at least one --chat-root.');
+  process.exit(1);
+}
+
+if (chatDefaultCwd) {
+  /* Lexical containment is enough at this point — the realpath check
+   * runs inside the cwd-allowlist on every request. We just want to
+   * fail fast on a default that obviously isn't under any root. */
+  const ok = chatRoots.some((r) => chatDefaultCwd === r || chatDefaultCwd!.startsWith(r + '/'));
+  if (!ok) {
+    console.error('Error: --chat-default-cwd must be inside a --chat-root.');
+    process.exit(1);
+  }
 }
 
 if (!folderPath) {
@@ -157,7 +190,14 @@ if (gitCommit) {
   }
 }
 
-const app = createApp(resolvedPath, { allowEdits, gitCommit, disabledSecurity });
+const app = createApp(resolvedPath, {
+  allowEdits,
+  gitCommit,
+  disabledSecurity,
+  allowChat,
+  chatRoots,
+  chatDefaultCwd: chatDefaultCwd ?? undefined,
+});
 
 const server = app.listen(port, () => {
   const url = `http://localhost:${port}`;
@@ -167,6 +207,11 @@ const server = app.listen(port, () => {
   }
   if (gitCommit) {
     console.log('Auto-commit enabled (--git-commit).');
+  }
+  if (allowChat) {
+    console.log(
+      `Chat enabled (--allow-chat). Roots: ${chatRoots.join(', ')}.`,
+    );
   }
   if (disabledSecurity.size > 0) {
     const names = [...disabledSecurity].join(', ');
