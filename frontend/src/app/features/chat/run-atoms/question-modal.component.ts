@@ -405,7 +405,17 @@ export class QuestionModalComponent implements OnInit {
   readonly event = input.required<QuestionEvent>();
   readonly sessionId = input<string>('');
 
-  readonly answer = output<{ answers: Record<string, { selected: string[]; typed?: string }> }>();
+  /**
+   * Flat AskUserOutput shape per design §"Wire flow end-to-end":
+   *
+   *   answers: Record<questionText, string | string[]>
+   *
+   * The model never sees the {selected, typed} decomposition — for
+   * single-select with the "Type something" row active, the typed
+   * text *is* the answer string; for multi-select the typed text is
+   * appended as an extra string in the array.
+   */
+  readonly answer = output<{ answers: Record<string, string | string[]> }>();
   readonly cancel = output<void>();
 
   protected readonly cards = signal<readonly CardState[]>([]);
@@ -486,14 +496,23 @@ export class QuestionModalComponent implements OnInit {
   });
 
   protected submit(): void {
-    const out: Record<string, { selected: string[]; typed?: string }> = {};
+    const out: Record<string, string | string[]> = {};
     const payload = this.event().payload;
     this.cards().forEach((c, i) => {
       const q = payload[i];
-      out[q.question] = {
-        selected: Array.from(c.selected),
-        typed: c.typeOptionActive && c.typed.trim().length > 0 ? c.typed : undefined,
-      };
+      const selected = Array.from(c.selected);
+      const typed =
+        c.typeOptionActive && c.typed.trim().length > 0 ? c.typed : undefined;
+      if (q.multiSelect) {
+        const arr = typed ? [...selected, typed] : selected;
+        out[q.question] = arr;
+      } else {
+        /* Single-select: typed text wins over the radio pick — the
+         * "Type something" row, when active, replaces the option set.
+         * If no text and no selection (shouldn't happen because
+         * canSubmit gates), fall back to ''. */
+        out[q.question] = typed ?? selected[0] ?? '';
+      }
     });
     this.answer.emit({ answers: out });
   }

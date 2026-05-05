@@ -100,14 +100,19 @@ describe('ChatService', () => {
     req.flush(null);
   });
 
-  it('answer POSTs qid + answers shape', () => {
-    service
-      .answer('mock-7', 'q-1', { 'go?': { selected: ['yes'] } })
-      .subscribe();
+  it('answer POSTs qid + flat AskUserOutput.answers shape', () => {
+    service.answer('mock-7', 'q-1', { 'go?': 'yes' }).subscribe();
     const req = httpMock.expectOne('/api/chat/sessions/mock-7/answer');
     expect(req.request.method).toBe('POST');
     expect(req.request.body.qid).toBe('q-1');
-    expect(req.request.body.answers['go?'].selected).toEqual(['yes']);
+    expect(req.request.body.answers['go?']).toBe('yes');
+    req.flush(null);
+  });
+
+  it('answer wires multi-select arrays through verbatim', () => {
+    service.answer('mock-7', 'q-1', { 'pick?': ['A', 'B'] }).subscribe();
+    const req = httpMock.expectOne('/api/chat/sessions/mock-7/answer');
+    expect(req.request.body.answers['pick?']).toEqual(['A', 'B']);
     req.flush(null);
   });
 

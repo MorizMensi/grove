@@ -440,7 +440,18 @@ function installRealHandlers(router: Router, options: RealOptions): void {
         res.status(503).json({ error: 'bridge-unavailable' });
         return;
       }
-      const delivered = bridge.answer(body.qid, body.answers);
+      /* Wrap into AskUserOutput shape per design §"Wire flow
+       * end-to-end": the MCP tool returns `{answers, cancelled?}` to
+       * claude, where `answers` keys are the question text and values
+       * are `string | string[]`. The frontend already flattens the
+       * modal's {selected, typed} into that shape so the body is
+       * forwardable verbatim. */
+      const askUserOutput: { answers: unknown; cancelled?: true } = {
+        answers: body.answers,
+      };
+      const cancelled = (req.body as { cancelled?: unknown }).cancelled;
+      if (cancelled === true) askUserOutput.cancelled = true;
+      const delivered = bridge.answer(body.qid, askUserOutput);
       if (!delivered) {
         /* Bridge alive but no MCP child registered — likely the child
          * died or never connected. Caller can retry; in practice the

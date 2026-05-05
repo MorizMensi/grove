@@ -63,7 +63,7 @@ export class RunViewComponent {
   readonly sessionId = input<string>('');
 
   readonly abort = output<void>();
-  readonly answered = output<{ id: string; answers: Record<string, { selected: string[]; typed?: string }> }>();
+  readonly answered = output<{ id: string; answers: Record<string, string | string[]> }>();
 
   /** local toggle so the demo can dismiss the modal without backend */
   protected readonly modalDismissed = signal(false);
@@ -74,7 +74,7 @@ export class RunViewComponent {
   protected onAnswer({
     answers,
   }: {
-    answers: Record<string, { selected: string[]; typed?: string }>;
+    answers: Record<string, string | string[]>;
   }): void {
     const q = this.liveQuestion();
     if (!q) return;

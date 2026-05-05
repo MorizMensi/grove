@@ -375,16 +375,12 @@ export class ChatShellComponent {
 
   protected onAnswered(payload: {
     id: string;
-    answers: Record<string, { selected: string[]; typed?: string }>;
+    answers: Record<string, string | string[]>;
   }): void {
     const id = this.activeSessionId();
     if (!id) return;
-    const wire: Record<string, { selected: readonly string[]; typedText?: string }> = {};
-    for (const [q, a] of Object.entries(payload.answers)) {
-      wire[q] = { selected: a.selected, typedText: a.typed };
-    }
     this.chatService
-      .answer(id, payload.id, wire)
+      .answer(id, payload.id, payload.answers)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe();
   }

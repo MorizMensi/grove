@@ -17,7 +17,6 @@ import { Observable, of } from 'rxjs';
 import type {
   ChatSessionSummary,
   PromptSpec,
-  QuestionAnswer,
 } from '@shared/types/chat';
 
 import {
@@ -80,10 +79,18 @@ export class ChatService {
     );
   }
 
+  /**
+   * Resolve a pending grove-ask question. `answers` is the flat
+   * AskUserOutput.answers shape — keys are the original question
+   * texts, values are `string` for single-select / typed-text answers,
+   * `string[]` for multi-select. The model never sees the
+   * `{selected, typed}` decomposition; the modal flattens before
+   * emitting.
+   */
   answer(
     id: string,
     qid: string,
-    answers: Record<string, QuestionAnswer>,
+    answers: Record<string, string | string[]>,
   ): Observable<void> {
     return this.http.post<void>(
       `/api/chat/sessions/${encodeURIComponent(id)}/answer`,
