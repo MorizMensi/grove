@@ -14,14 +14,12 @@ import { PromptBuilderComponent } from './prompt-builder/prompt-builder.componen
 import { RunViewComponent } from './run-view/run-view.component';
 import { SessionListComponent } from './session-list/session-list.component';
 import {
-  MOCK_BLOCK_SOURCES,
   MOCK_CANVAS,
   MOCK_CWDS,
   MOCK_DEFAULT_CWD,
   MOCK_LIVE_EVENTS,
   MOCK_PENDING_QUESTION,
   MOCK_RECORDED_EVENTS,
-  MOCK_ROLES,
   MOCK_SESSIONS,
   MOCK_TERMINAL_ABORTED,
   MOCK_TERMINAL_ERROR,
@@ -90,8 +88,6 @@ type DemoMode = 'live' | 'replay' | 'aborted' | 'timeout' | 'error' | 'empty';
 
         <section class="builder-pane" aria-label="Prompt builder">
           <grove-chat-prompt-builder
-            [roles]="roles"
-            [paletteBlocks]="blocks"
             [initialCanvas]="initialCanvas"
             [initialRoleId]="'plan'"
             [cwds]="cwds"
@@ -261,8 +257,6 @@ export class ChatShellComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
-  protected readonly roles = MOCK_ROLES;
-  protected readonly blocks = MOCK_BLOCK_SOURCES;
   protected readonly initialCanvas = MOCK_CANVAS;
   protected readonly cwds = MOCK_CWDS;
   protected readonly defaultCwd = MOCK_DEFAULT_CWD;

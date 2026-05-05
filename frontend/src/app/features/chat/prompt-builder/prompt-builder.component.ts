@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
+  inject,
   input,
   OnInit,
   output,
@@ -13,10 +15,15 @@ import { PromptCanvasComponent } from './prompt-canvas.component';
 import { RoleBarComponent } from '../prompt-atoms/role-bar.component';
 import { RunButtonComponent } from '../prompt-atoms/run-button.component';
 import { PromptPreviewComponent } from '../prompt-atoms/prompt-preview.component';
+import { BlocksStore } from '../state/blocks.store';
+import { DEFAULT_ROLE_ID } from '../state/roles.builtin';
+import { RolesStore } from '../state/roles.store';
+import { DraftsStore } from '../state/drafts.store';
 import type {
   BlockSource,
   PermissionMode,
   PlacedBlock,
+  PromptSpec,
   Role,
 } from '@shared/types/chat';
 
@@ -24,8 +31,16 @@ let counter = 1000;
 
 /**
  * The prompt-builder shell. Composes role bar + palette + canvas +
- * preview + run button. Owns canonical canvas state for the demo
- * (signal-backed, immutable updates only).
+ * preview + run button, and reads roles + blocks from the store
+ * layer instead of taking them as inputs. The canvas, mode, and
+ * tools state is autosaved per cwd through DraftsStore so reloading
+ * or switching cwds preserves in-flight work.
+ *
+ * The shell still accepts `cwds` and `initialCwd` as inputs because
+ * those come from the server's allowlist, not from localStorage.
+ * Phase 3 (chat.service) will replace those inputs with a service
+ * subscription; the seam is intentionally local to this shell so
+ * the picker atoms below never need to change.
  */
 @Component({
   selector: 'grove-chat-prompt-builder',
@@ -51,8 +66,9 @@ let counter = 1000;
         [toolsOverridden]="toolsOverridden()"
         (roleChange)="onRoleChange($event)"
         (modeChange)="onModeChange($event)"
-        (cwdChange)="cwdChange.emit($event)"
+        (cwdChange)="onCwdChange($event)"
         (toolsChange)="onToolsChange($event)"
+        (saveCurrent)="onSaveCurrent()"
       ></grove-chat-role-bar>
 
       <section class="section">
@@ -89,12 +105,22 @@ let counter = 1000;
         <span class="summary">
           {{ activeRole()?.label }} · {{ mode() }} · {{ cwd() }}
         </span>
-        <grove-chat-run-button
-          label="Run"
-          [disabled]="canvas().length === 0"
-          [disabledReason]="canvas().length === 0 ? 'Empty prompt' : null"
-          (run)="run.emit({ role: activeRole(), canvas: canvas(), mode: mode(), cwd: cwd() })"
-        ></grove-chat-run-button>
+        <div class="footer-actions">
+          <button
+            type="button"
+            class="ghost"
+            [disabled]="canvas().length === 0"
+            (click)="onClear()"
+          >
+            Clear
+          </button>
+          <grove-chat-run-button
+            label="Run"
+            [disabled]="canvas().length === 0"
+            [disabledReason]="canvas().length === 0 ? 'Empty prompt' : null"
+            (run)="run.emit({ role: activeRole(), canvas: canvas(), mode: mode(), cwd: cwd() })"
+          ></grove-chat-run-button>
+        </div>
       </footer>
     </div>
   `,
@@ -139,18 +165,47 @@ let counter = 1000;
         padding-top: var(--space-2);
         border-top: 1px solid var(--color-border-default);
       }
+      .footer-actions {
+        display: inline-flex;
+        gap: var(--space-2);
+        align-items: center;
+      }
       .summary {
         font-size: var(--font-size-sm);
         color: var(--color-text-secondary);
+      }
+      .ghost {
+        appearance: none;
+        background: transparent;
+        border: 1px solid var(--color-border-default);
+        border-radius: var(--radius-md);
+        padding: var(--space-2) var(--space-3);
+        font-size: var(--font-size-sm);
+        color: var(--color-text-secondary);
+        cursor: pointer;
+      }
+      .ghost:hover:not(:disabled) {
+        border-color: var(--color-border-strong);
+        color: var(--color-text-primary);
+      }
+      .ghost:focus-visible {
+        outline: 2px solid var(--color-border-focus);
+        outline-offset: 2px;
+      }
+      .ghost:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
       }
     `,
   ],
 })
 export class PromptBuilderComponent implements OnInit {
-  readonly roles = input.required<readonly Role[]>();
-  readonly paletteBlocks = input.required<readonly BlockSource[]>();
+  private readonly rolesStore = inject(RolesStore);
+  private readonly blocksStore = inject(BlocksStore);
+  private readonly draftsStore = inject(DraftsStore);
+
   readonly initialCanvas = input<readonly PlacedBlock[]>([]);
-  readonly initialRoleId = input<string>('plan');
+  readonly initialRoleId = input<string>(DEFAULT_ROLE_ID);
   readonly cwds = input.required<readonly string[]>();
   readonly initialCwd = input<string>('');
 
@@ -162,26 +217,61 @@ export class PromptBuilderComponent implements OnInit {
   }>();
   readonly cwdChange = output<string>();
 
+  /** Roles + blocks come from the stores so user-owned records show up. */
+  readonly roles = this.rolesStore.roles;
+  readonly paletteBlocks = this.blocksStore.blocks;
+
   protected readonly canvas = signal<readonly PlacedBlock[]>([]);
-  protected readonly activeRoleId = signal<string>('plan');
+  protected readonly activeRoleId = signal<string>(DEFAULT_ROLE_ID);
   protected readonly mode = signal<PermissionMode>('default');
   protected readonly modeOverridden = signal<boolean>(false);
   protected readonly tools = signal<readonly string[]>([]);
   protected readonly toolsOverridden = signal<boolean>(false);
   protected readonly cwd = signal<string>('');
 
+  /** Set after the first hydrate so the autosave effect doesn't fire eagerly. */
+  private hydrated = false;
+
   /** Tracks the source the user is currently dragging from the palette. */
   protected readonly draggingSource = signal<BlockSource | null>(null);
 
+  constructor() {
+    /* Persist a draft whenever any tracked piece of state changes. */
+    effect(() => {
+      const cwd = this.cwd();
+      const canvas = this.canvas();
+      const roleId = this.activeRoleId();
+      const mode = this.mode();
+      const tools = this.tools();
+      if (!this.hydrated || !cwd) return;
+      const draft: PromptSpec = {
+        role: roleId,
+        mode,
+        allowedTools: tools,
+        cwd,
+        blocks: canvas,
+      };
+      this.draftsStore.set(cwd, draft);
+    });
+  }
+
   ngOnInit(): void {
-    this.canvas.set(this.initialCanvas());
-    this.activeRoleId.set(this.initialRoleId());
-    this.cwd.set(this.initialCwd());
-    const role = this.roles().find((r) => r.id === this.initialRoleId());
-    if (role) {
-      this.mode.set(role.mode);
-      this.tools.set(role.allowedTools);
+    const cwd = this.initialCwd();
+    this.cwd.set(cwd);
+
+    const draft = cwd ? this.draftsStore.get(cwd) : undefined;
+    if (draft) {
+      this.hydrateFromDraft(draft);
+    } else {
+      this.canvas.set(this.initialCanvas());
+      this.activeRoleId.set(this.initialRoleId());
+      const role = this.roles().find((r) => r.id === this.initialRoleId());
+      if (role) {
+        this.mode.set(role.mode);
+        this.tools.set(role.allowedTools);
+      }
     }
+    this.hydrated = true;
   }
 
   protected readonly activeRole = computed(() =>
@@ -202,6 +292,39 @@ export class PromptBuilderComponent implements OnInit {
   protected onToolsChange(tools: readonly string[]): void {
     this.toolsOverridden.set(true);
     this.tools.set(tools);
+  }
+
+  protected onCwdChange(cwd: string): void {
+    if (cwd === this.cwd()) return;
+    this.cwd.set(cwd);
+    this.cwdChange.emit(cwd);
+    /* Switching cwd swaps drafts: rehydrate from the new cwd's draft
+     * (or fall back to the role's defaults if there isn't one). */
+    const draft = this.draftsStore.get(cwd);
+    if (draft) {
+      this.hydrateFromDraft(draft);
+    } else {
+      this.canvas.set([]);
+      this.modeOverridden.set(false);
+      this.toolsOverridden.set(false);
+      const role = this.activeRole();
+      if (role) {
+        this.mode.set(role.mode);
+        this.tools.set(role.allowedTools);
+      }
+    }
+  }
+
+  protected onSaveCurrent(): void {
+    const role = this.activeRole();
+    const baseLabel = role ? `${role.label} (saved)` : 'Saved role';
+    this.rolesStore.saveCurrentAsRole({
+      label: baseLabel,
+      prefix: role?.prefix ?? '',
+      mode: this.mode(),
+      allowedTools: this.tools(),
+      canvasSnapshot: this.canvas(),
+    });
   }
 
   protected onDragSource(src: BlockSource): void {
@@ -263,6 +386,34 @@ export class PromptBuilderComponent implements OnInit {
     });
     this.draggingSource.set(null);
   }
+
+  protected onClear(): void {
+    this.canvas.set([]);
+    const cwd = this.cwd();
+    if (cwd) this.draftsStore.clear(cwd);
+  }
+
+  private hydrateFromDraft(draft: PromptSpec): void {
+    this.canvas.set(draft.blocks ?? []);
+    if (draft.role) this.activeRoleId.set(draft.role);
+    const role = this.roles().find((r) => r.id === draft.role);
+    if (draft.mode) {
+      this.mode.set(draft.mode);
+      this.modeOverridden.set(role ? draft.mode !== role.mode : true);
+    } else if (role) {
+      this.mode.set(role.mode);
+      this.modeOverridden.set(false);
+    }
+    if (draft.allowedTools) {
+      this.tools.set(draft.allowedTools);
+      this.toolsOverridden.set(
+        role ? !sameTools(draft.allowedTools, role.allowedTools) : true,
+      );
+    } else if (role) {
+      this.tools.set(role.allowedTools);
+      this.toolsOverridden.set(false);
+    }
+  }
 }
 
 function moveBy(
@@ -278,4 +429,11 @@ function moveBy(
   const [moved] = next.splice(idx, 1);
   next.splice(target, 0, moved);
   return next;
+}
+
+function sameTools(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const setA = new Set(a);
+  for (const tool of b) if (!setA.has(tool)) return false;
+  return true;
 }
