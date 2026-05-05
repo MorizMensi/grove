@@ -12,6 +12,8 @@ export interface Capabilities {
     edits: boolean;
     /** Reflects `--git-commit` on the server. */
     gitCommit: boolean;
+    /** Reflects `--allow-chat` on the server. */
+    chat: boolean;
   };
 }
 
@@ -27,6 +29,7 @@ const OPTIMISTIC_DEFAULT: Capabilities = {
     claude: false,
     edits: false,
     gitCommit: false,
+    chat: false,
   },
 };
 
@@ -43,6 +46,7 @@ const WIKI_CAPABILITIES: Capabilities = {
     claude: false,
     edits: false,
     gitCommit: false,
+    chat: false,
   },
 };
 

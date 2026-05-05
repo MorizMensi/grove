@@ -23,6 +23,7 @@ function setup(opts: { editsEnabled: boolean, saveFile?: any, getRawFile?: any, 
         claude: true,
         edits: opts.editsEnabled,
         gitCommit: false,
+        chat: false,
       },
     }),
   };

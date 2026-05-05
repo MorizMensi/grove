@@ -16,12 +16,19 @@ export interface Capabilities {
     edits: boolean;
     /** Reflects `--git-commit`. */
     gitCommit: boolean;
+    /**
+     * Reflects `--allow-chat`. The real gate is `requireChat` middleware
+     * which returns 404 (not 403) when off, so `false` here is meant to
+     * be cosmetic — the SPA also 404s `/chat` when this is false.
+     */
+    chat: boolean;
   };
 }
 
 export interface CapabilitiesOptions {
   allowEdits?: boolean;
   gitCommit?: boolean;
+  allowChat?: boolean;
 }
 
 export function capabilitiesRouter(options: CapabilitiesOptions = {}): Router {
@@ -36,6 +43,7 @@ export function capabilitiesRouter(options: CapabilitiesOptions = {}): Router {
         claude: platform === 'darwin',
         edits: options.allowEdits === true,
         gitCommit: options.gitCommit === true,
+        chat: options.allowChat === true,
       },
     };
     res.json(capabilities);

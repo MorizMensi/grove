@@ -59,6 +59,7 @@ export function createApp(
     capabilitiesRouter({
       allowEdits: options.allowEdits,
       gitCommit: options.gitCommit,
+      allowChat: options.allowChat,
     }),
   );
 

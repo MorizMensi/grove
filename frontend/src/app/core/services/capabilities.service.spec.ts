@@ -26,15 +26,16 @@ describe('CapabilitiesService', () => {
     httpMock.verify();
   });
 
-  it('has a default capabilities shape with terminal, claude, edits, gitCommit', () => {
+  it('has a default capabilities shape with terminal, claude, edits, gitCommit, chat', () => {
     const caps = service.capabilities();
     const keys = Object.keys(caps.supports).sort();
-    expect(keys).toEqual(['claude', 'edits', 'gitCommit', 'terminal']);
+    expect(keys).toEqual(['chat', 'claude', 'edits', 'gitCommit', 'terminal']);
     // Post-Zed-removal regression: the `zed` key must not exist.
     expect('zed' in caps.supports).toBeFalse();
     // Defaults hide edit affordances until the server confirms the flag.
     expect(caps.supports.edits).toBeFalse();
     expect(caps.supports.gitCommit).toBeFalse();
+    expect(caps.supports.chat).toBeFalse();
     // The service fires a GET on construction; consume it so verify() passes.
     httpMock.expectOne('/api/capabilities').flush(caps);
   });
@@ -42,7 +43,7 @@ describe('CapabilitiesService', () => {
   it('updates the signal with the server response', () => {
     const response: Capabilities = {
       platform: 'darwin',
-      supports: { terminal: true, claude: true, edits: true, gitCommit: false },
+      supports: { terminal: true, claude: true, edits: true, gitCommit: false, chat: false },
     };
     const req = httpMock.expectOne('/api/capabilities');
     expect(req.request.method).toBe('GET');
