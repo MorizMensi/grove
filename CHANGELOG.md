@@ -49,6 +49,22 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
   `/chat/replay-4`) exercise every event kind and terminal state.
   Top bar carries a "mock-data preview" tag so a viewer is never
   confused about what they're looking at.
+- Chat backend skeleton lands behind three new CLI flags:
+  `--allow-chat`, `--chat-root <path>` (repeatable), and
+  `--chat-default-cwd <path>`. Without `--allow-chat` both the
+  `/chat` SPA route and every `/api/chat/*` HTTP route return
+  **404** so chat-disabled instances are indistinguishable from
+  builds where the surface was never compiled. The router stack
+  (`requireChat → csrfOrigin → body parser → handler`) mirrors
+  the document write surface; `cwd-allowlist.ts` runs realpath
+  containment with separator-boundary and NUL-byte rejection on
+  every cwd handed to a future `claude -p` spawn. The frontend
+  `chat.service` now talks real `HttpClient` + `EventSource`
+  against `/api/chat/*`; the SSE stream is folded by the existing
+  `chat-stream.reducer` so the run-view never sees stream-JSON.
+  `claude` itself is not spawned yet — the SSE handler replays a
+  recorded JSONL fixture so the wire format is exercised end to
+  end. Real spawn lands in the next phase.
 - Command palette (`Cmd+K` / `Ctrl+K`) lists every keyboard-driven
   action with a fuzzy substring filter. Arrow keys navigate, Enter
   runs, Esc closes. Backed by a central command registry so future
