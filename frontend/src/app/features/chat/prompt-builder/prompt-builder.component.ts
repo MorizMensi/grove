@@ -87,8 +87,10 @@ let counter = 1000;
         </div>
         <grove-chat-prompt-canvas
           [canvas]="canvas()"
+          [cwd]="cwd()"
           [pendingFocus]="pendingFocusId()"
           (bodyChange)="onBodyChange($event)"
+          (contextPathChange)="onContextPathChange($event)"
           (remove)="onRemove($event)"
           (moveUp)="onMoveUp($event)"
           (moveDown)="onMoveDown($event)"
@@ -414,6 +416,19 @@ export class PromptBuilderComponent implements OnInit {
 
   protected onMergeWithPrev(payload: { instanceId: string }): void {
     this.canvas.update((c) => mergeFreeformInto(c, payload.instanceId));
+  }
+
+  protected onContextPathChange(payload: {
+    instanceId: string;
+    path: string;
+  }): void {
+    this.canvas.update((c) =>
+      c.map((b) =>
+        b.instanceId === payload.instanceId
+          ? { ...b, contextPath: payload.path, label: payload.path }
+          : b,
+      ),
+    );
   }
 
   private hydrateFromDraft(draft: PromptSpec): void {

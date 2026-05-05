@@ -8,12 +8,17 @@ import {
 } from '@angular/core';
 
 import { BlockChipComponent } from '../prompt-atoms/block-chip.component';
+import { ContextBlockComponent } from '../prompt-atoms/context-block.component';
 import { DropIndicatorComponent } from '../prompt-atoms/drop-indicator.component';
 import { FreeformBlockComponent } from '../prompt-atoms/freeform-block.component';
 import type { PlacedBlock } from '@shared/types/chat';
 
 function isFreeform(b: PlacedBlock): boolean {
   return b.category === null && b.label === null && !b.contextPath;
+}
+
+function isContext(b: PlacedBlock): boolean {
+  return Boolean(b.contextPath);
 }
 
 /**
@@ -27,7 +32,12 @@ function isFreeform(b: PlacedBlock): boolean {
 @Component({
   selector: 'grove-chat-prompt-canvas',
   standalone: true,
-  imports: [BlockChipComponent, DropIndicatorComponent, FreeformBlockComponent],
+  imports: [
+    BlockChipComponent,
+    ContextBlockComponent,
+    DropIndicatorComponent,
+    FreeformBlockComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
@@ -63,6 +73,17 @@ function isFreeform(b: PlacedBlock): boolean {
                 (moveUp)="moveUp.emit(block.instanceId)"
                 (moveDown)="moveDown.emit(block.instanceId)"
               ></grove-chat-freeform-block>
+            } @else if (isContextBlock(block)) {
+              <grove-chat-context-block
+                [path]="block.contextPath ?? ''"
+                [cwd]="cwd()"
+                [readonly]="readonly()"
+                (pathChange)="onContextPathChange(block.instanceId, $event)"
+                (bodyChange)="bodyChange.emit({ instanceId: block.instanceId, body: $event })"
+                (remove)="remove.emit(block.instanceId)"
+                (moveUp)="moveUp.emit(block.instanceId)"
+                (moveDown)="moveDown.emit(block.instanceId)"
+              ></grove-chat-context-block>
             } @else {
               <grove-chat-block-chip
                 [category]="block.category"
@@ -127,10 +148,15 @@ function isFreeform(b: PlacedBlock): boolean {
 export class PromptCanvasComponent {
   readonly canvas = input.required<readonly PlacedBlock[]>();
   readonly readonly = input<boolean>(false);
+  readonly cwd = input<string>('');
   /** instanceId of a block that should grab focus after the next render. */
   readonly pendingFocus = input<string | null>(null);
 
   readonly bodyChange = output<{ instanceId: string; body: string }>();
+  readonly contextPathChange = output<{
+    instanceId: string;
+    path: string;
+  }>();
   readonly remove = output<string>();
   readonly moveUp = output<string>();
   readonly moveDown = output<string>();
@@ -147,6 +173,14 @@ export class PromptCanvasComponent {
 
   protected isFreeformBlock(b: PlacedBlock): boolean {
     return isFreeform(b);
+  }
+
+  protected isContextBlock(b: PlacedBlock): boolean {
+    return isContext(b);
+  }
+
+  protected onContextPathChange(instanceId: string, path: string): void {
+    this.contextPathChange.emit({ instanceId, path });
   }
 
   protected onSplit(
