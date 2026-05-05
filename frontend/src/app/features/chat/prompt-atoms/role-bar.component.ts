@@ -6,118 +6,104 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 
 import type { PermissionMode, Role } from '@shared/types/chat';
 
-const MODES: readonly PermissionMode[] = [
-  'default',
-  'acceptEdits',
-  'plan',
-  'bypassPermissions',
-];
-
-const MODE_LABELS: Record<PermissionMode, string> = {
-  default: 'default',
-  acceptEdits: 'acceptEdits',
-  plan: 'plan',
-  bypassPermissions: 'bypass',
-};
+import { CwdPickerComponent } from './cwd-picker.component';
+import { ModePickerComponent } from './mode-picker.component';
+import { RoleSelectorComponent } from './role-selector.component';
+import { ToolsEditorComponent } from './tools-editor.component';
 
 /**
- * The bar above the canvas that selects role, cwd, mode, and the
- * tools-editor toggle. Mode and tools are sticky-after-touch on top
- * of the role's defaults — once the user has overridden either,
- * switching role does not clobber the choice.
+ * Role bar — composes four picker atoms into the canvas-top row.
+ *
+ *   [role-selector]   [cwd-picker]   [mode-picker]   [⚙ advanced]
+ *
+ * The gear toggles the tools-editor (an advanced override panel).
+ * Mode and tools are sticky-after-touch on top of the role's
+ * defaults — once the user has overridden either, switching role
+ * does not clobber the choice. The shell owns the sticky flags;
+ * the role-bar just renders them and surfaces user intent through
+ * outputs.
+ *
+ * Atom-isolation: this shell imports only siblings inside
+ * prompt-atoms/. It does not reach into prompt-builder/ or
+ * run-atoms/.
  */
 @Component({
   selector: 'grove-chat-role-bar',
   standalone: true,
-  imports: [FormsModule],
+  imports: [
+    RoleSelectorComponent,
+    CwdPickerComponent,
+    ModePickerComponent,
+    ToolsEditorComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="bar">
-      <div class="role-block">
+      <div class="cell">
         <label class="dim">Role</label>
+        <grove-chat-role-selector
+          [roles]="roles()"
+          [activeRoleId]="activeRoleId()"
+          (pick)="roleChange.emit($event)"
+          (newRole)="newRole.emit()"
+          (edit)="editRole.emit($event)"
+          (duplicate)="duplicateRole.emit($event)"
+          (remove)="removeRole.emit($event)"
+          (saveCurrent)="saveCurrent.emit()"
+        ></grove-chat-role-selector>
+      </div>
+
+      <div class="cell">
+        <label class="dim">cwd</label>
+        <grove-chat-cwd-picker
+          [cwd]="cwd()"
+          [cwds]="cwds()"
+          (cwdChange)="cwdChange.emit($event)"
+        ></grove-chat-cwd-picker>
+      </div>
+
+      <div class="cell">
+        <label class="dim">Mode</label>
+        <grove-chat-mode-picker
+          [mode]="mode()"
+          [overridden]="modeOverridden()"
+          (modeChange)="modeChange.emit($event)"
+        ></grove-chat-mode-picker>
+      </div>
+
+      <div class="cell tail">
         <button
           type="button"
-          class="role-button"
-          (click)="rolePopoverOpen.set(!rolePopoverOpen())"
-          [attr.aria-expanded]="rolePopoverOpen()"
+          class="advanced-toggle"
+          [class.active]="advancedOpen() || toolsOverridden()"
+          [attr.aria-expanded]="advancedOpen()"
+          [attr.aria-controls]="advancedId"
+          (click)="toggleAdvanced()"
+          [title]="
+            advancedOpen() ? 'Hide tools editor' : 'Show tools editor'
+          "
         >
-          <span class="prefix">{{ activeRole()?.prefix || '(no prefix)' }}</span>
-          <span class="role-label">{{ activeRole()?.label }}</span>
-          <span aria-hidden="true">▾</span>
+          <i class="bi bi-sliders" aria-hidden="true"></i>
+          <span class="hide-narrow">Tools</span>
+          @if (toolsOverridden()) {
+            <span class="dot" aria-label="overridden"></span>
+          }
         </button>
-        @if (rolePopoverOpen()) {
-          <div class="popover" role="listbox">
-            <div class="group-label">Built-in</div>
-            @for (r of builtinRoles(); track r.id) {
-              <button
-                type="button"
-                class="role-row"
-                (click)="onPickRole(r)"
-                [class.active]="r.id === activeRoleId()"
-              >
-                <span class="row-label">{{ r.label }}</span>
-                <span class="row-prefix">{{ r.prefix || '(empty)' }}</span>
-              </button>
-            }
-            <div class="group-label">Yours</div>
-            @for (r of userRoles(); track r.id) {
-              <button
-                type="button"
-                class="role-row"
-                (click)="onPickRole(r)"
-                [class.active]="r.id === activeRoleId()"
-              >
-                <span class="row-label">{{ r.label }}</span>
-                <span class="row-prefix">{{ r.prefix || '(empty)' }}</span>
-              </button>
-            }
-            @if (userRoles().length === 0) {
-              <div class="empty">No user roles yet.</div>
-            }
-            <div class="popover-footer">
-              <button type="button" class="footer-btn">+ New role</button>
-            </div>
-          </div>
-        }
-      </div>
-
-      <div class="cwd-block">
-        <label class="dim">cwd</label>
-        <select
-          class="picker"
-          [ngModel]="cwd()"
-          (ngModelChange)="cwdChange.emit($event)"
-        >
-          @for (c of cwds(); track c) {
-            <option [value]="c">{{ c }}</option>
-          }
-        </select>
-      </div>
-
-      <div class="mode-block">
-        <label class="dim">Mode</label>
-        <div class="mode-segmented" role="radiogroup" aria-label="Permission mode">
-          @for (m of allModes; track m) {
-            <button
-              type="button"
-              role="radio"
-              [attr.aria-checked]="mode() === m"
-              class="mode-pill"
-              [class.active]="mode() === m"
-              (click)="modeChange.emit(m)"
-            >
-              {{ modeLabel(m) }}@if (modeOverridden() && mode() === m) {
-                <span class="override" aria-label="overridden">*</span>
-              }
-            </button>
-          }
-        </div>
       </div>
     </div>
+
+    @if (advancedOpen()) {
+      <div [id]="advancedId" class="advanced">
+        <grove-chat-tools-editor
+          [selected]="tools()"
+          [overridden]="toolsOverridden()"
+          (toolsChange)="toolsChange.emit($event)"
+        ></grove-chat-tools-editor>
+      </div>
+    }
   `,
   styles: [
     `
@@ -126,13 +112,31 @@ const MODE_LABELS: Record<PermissionMode, string> = {
       }
       .bar {
         display: grid;
-        grid-template-columns: 1fr auto auto;
+        grid-template-columns: minmax(0, auto) auto auto auto;
         gap: var(--space-4);
         align-items: end;
         padding: var(--space-3) var(--space-4);
         background: var(--color-bg-surface);
         border: 1px solid var(--color-border-default);
         border-radius: var(--radius-lg);
+      }
+      @media (max-width: 1024px) {
+        .bar {
+          grid-template-columns: 1fr;
+          align-items: stretch;
+        }
+        .tail {
+          justify-self: end;
+        }
+      }
+      .cell {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+        min-width: 0;
+      }
+      .tail {
+        align-self: end;
       }
 
       label.dim {
@@ -142,160 +146,52 @@ const MODE_LABELS: Record<PermissionMode, string> = {
         letter-spacing: 0.05em;
         text-transform: uppercase;
         color: var(--color-text-muted);
-        margin-bottom: var(--space-1);
       }
 
-      .role-block {
-        position: relative;
-      }
-      .role-button {
+      .advanced-toggle {
         appearance: none;
-        background: var(--color-bg-inset);
+        background: transparent;
         border: 1px solid var(--color-border-default);
         border-radius: var(--radius-md);
         padding: var(--space-2) var(--space-3);
         font-size: var(--font-size-sm);
+        color: var(--color-text-secondary);
         cursor: pointer;
         display: inline-flex;
         align-items: center;
         gap: var(--space-2);
-        max-width: 100%;
       }
-      .role-button:hover {
+      .advanced-toggle:hover {
         border-color: var(--color-border-strong);
+        color: var(--color-text-primary);
       }
-      .role-button:focus-visible {
+      .advanced-toggle:focus-visible {
         outline: 2px solid var(--color-border-focus);
         outline-offset: 2px;
       }
-      .prefix {
-        font-family: var(--font-mono);
+      .advanced-toggle.active {
+        background: var(--color-bg-active-item);
         color: var(--color-text-link);
+        border-color: var(--color-border-focus);
       }
-      .role-label {
-        color: var(--color-text-secondary);
-        font-weight: var(--font-weight-medium);
+      .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--color-warning-icon);
+      }
+      @media (max-width: 600px) {
+        .hide-narrow {
+          display: none;
+        }
       }
 
-      .popover {
-        position: absolute;
-        top: calc(100% + var(--space-2));
-        left: 0;
-        z-index: 50;
-        background: var(--color-bg-elevated);
+      .advanced {
+        margin-top: var(--space-2);
+        padding: var(--space-3) var(--space-4);
+        background: var(--color-bg-surface);
         border: 1px solid var(--color-border-default);
         border-radius: var(--radius-lg);
-        box-shadow: var(--shadow-lg);
-        min-width: 360px;
-        max-height: 60vh;
-        overflow-y: auto;
-        padding: var(--space-2);
-      }
-      .group-label {
-        font-size: var(--font-size-xs);
-        font-weight: var(--font-weight-semibold);
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-        color: var(--color-text-muted);
-        padding: var(--space-2) var(--space-3) var(--space-1);
-      }
-      .role-row {
-        appearance: none;
-        background: transparent;
-        border: 0;
-        width: 100%;
-        text-align: left;
-        padding: var(--space-2) var(--space-3);
-        border-radius: var(--radius-md);
-        cursor: pointer;
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: var(--space-1);
-      }
-      .role-row:hover {
-        background: var(--color-bg-hover);
-      }
-      .role-row.active {
-        background: var(--color-bg-active-item);
-      }
-      .row-label {
-        font-weight: var(--font-weight-medium);
-        color: var(--color-text-primary);
-      }
-      .row-prefix {
-        font-family: var(--font-mono);
-        font-size: var(--font-size-xs);
-        color: var(--color-text-muted);
-      }
-      .empty {
-        padding: var(--space-3);
-        font-size: var(--font-size-sm);
-        color: var(--color-text-muted);
-      }
-      .popover-footer {
-        border-top: 1px solid var(--color-border-default);
-        margin-top: var(--space-2);
-        padding-top: var(--space-2);
-      }
-      .footer-btn {
-        appearance: none;
-        background: transparent;
-        border: 0;
-        font-size: var(--font-size-sm);
-        color: var(--color-text-link);
-        cursor: pointer;
-        padding: var(--space-1) var(--space-3);
-      }
-
-      .picker {
-        appearance: none;
-        background: var(--color-bg-inset);
-        border: 1px solid var(--color-border-default);
-        border-radius: var(--radius-md);
-        padding: var(--space-2) var(--space-3);
-        font-size: var(--font-size-sm);
-        font-family: var(--font-mono);
-      }
-      .picker:focus-visible {
-        outline: 2px solid var(--color-border-focus);
-        outline-offset: 2px;
-      }
-
-      .mode-segmented {
-        display: inline-flex;
-        gap: var(--space-1);
-        background: var(--color-bg-inset);
-        border: 1px solid var(--color-border-default);
-        border-radius: var(--radius-full);
-        padding: 2px;
-      }
-      .mode-pill {
-        appearance: none;
-        background: transparent;
-        border: 0;
-        padding: var(--space-1) var(--space-3);
-        border-radius: var(--radius-full);
-        font-size: var(--font-size-xs);
-        color: var(--color-text-secondary);
-        cursor: pointer;
-        font-family: var(--font-mono);
-      }
-      .mode-pill:hover {
-        color: var(--color-text-primary);
-      }
-      .mode-pill.active {
-        background: var(--color-bg-active-item);
-        color: var(--color-text-link);
-        font-weight: var(--font-weight-medium);
-      }
-      .mode-pill:focus-visible {
-        outline: 2px solid var(--color-border-focus);
-        outline-offset: 2px;
-      }
-      .override {
-        margin-left: var(--space-1);
-        color: var(--color-warning-icon);
       }
     `,
   ],
@@ -307,31 +203,30 @@ export class RoleBarComponent {
   readonly modeOverridden = input<boolean>(false);
   readonly cwd = input.required<string>();
   readonly cwds = input.required<readonly string[]>();
+  readonly tools = input<readonly string[]>([]);
+  readonly toolsOverridden = input<boolean>(false);
 
   readonly roleChange = output<Role>();
   readonly modeChange = output<PermissionMode>();
   readonly cwdChange = output<string>();
+  readonly toolsChange = output<readonly string[]>();
+  readonly newRole = output<void>();
+  readonly editRole = output<Role>();
+  readonly duplicateRole = output<Role>();
+  readonly removeRole = output<Role>();
+  /** "Save current canvas + mode + tools as a new user role". */
+  readonly saveCurrent = output<void>();
 
-  protected readonly allModes = MODES;
-  protected modeLabel(m: PermissionMode): string {
-    return MODE_LABELS[m];
-  }
+  protected readonly advancedOpen = signal(false);
+  protected readonly advancedId = `chat-role-bar-advanced-${++advancedCounter}`;
 
-  protected readonly rolePopoverOpen = signal(false);
-
-  protected readonly activeRole = computed(() =>
-    this.roles().find((r) => r.id === this.activeRoleId()) ?? null,
+  protected readonly activeRole = computed(
+    () => this.roles().find((r) => r.id === this.activeRoleId()) ?? null,
   );
 
-  protected readonly builtinRoles = computed(() =>
-    this.roles().filter((r) => r.builtin),
-  );
-  protected readonly userRoles = computed(() =>
-    this.roles().filter((r) => !r.builtin),
-  );
-
-  protected onPickRole(role: Role): void {
-    this.rolePopoverOpen.set(false);
-    this.roleChange.emit(role);
+  protected toggleAdvanced(): void {
+    this.advancedOpen.update((v) => !v);
   }
 }
+
+let advancedCounter = 0;

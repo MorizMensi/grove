@@ -47,9 +47,12 @@ let counter = 1000;
         [modeOverridden]="modeOverridden()"
         [cwd]="cwd()"
         [cwds]="cwds()"
+        [tools]="tools()"
+        [toolsOverridden]="toolsOverridden()"
         (roleChange)="onRoleChange($event)"
         (modeChange)="onModeChange($event)"
         (cwdChange)="cwdChange.emit($event)"
+        (toolsChange)="onToolsChange($event)"
       ></grove-chat-role-bar>
 
       <section class="section">
@@ -163,6 +166,8 @@ export class PromptBuilderComponent implements OnInit {
   protected readonly activeRoleId = signal<string>('plan');
   protected readonly mode = signal<PermissionMode>('default');
   protected readonly modeOverridden = signal<boolean>(false);
+  protected readonly tools = signal<readonly string[]>([]);
+  protected readonly toolsOverridden = signal<boolean>(false);
   protected readonly cwd = signal<string>('');
 
   /** Tracks the source the user is currently dragging from the palette. */
@@ -173,7 +178,10 @@ export class PromptBuilderComponent implements OnInit {
     this.activeRoleId.set(this.initialRoleId());
     this.cwd.set(this.initialCwd());
     const role = this.roles().find((r) => r.id === this.initialRoleId());
-    if (role) this.mode.set(role.mode);
+    if (role) {
+      this.mode.set(role.mode);
+      this.tools.set(role.allowedTools);
+    }
   }
 
   protected readonly activeRole = computed(() =>
@@ -183,11 +191,17 @@ export class PromptBuilderComponent implements OnInit {
   protected onRoleChange(role: Role): void {
     this.activeRoleId.set(role.id);
     if (!this.modeOverridden()) this.mode.set(role.mode);
+    if (!this.toolsOverridden()) this.tools.set(role.allowedTools);
   }
 
   protected onModeChange(m: PermissionMode): void {
     this.modeOverridden.set(true);
     this.mode.set(m);
+  }
+
+  protected onToolsChange(tools: readonly string[]): void {
+    this.toolsOverridden.set(true);
+    this.tools.set(tools);
   }
 
   protected onDragSource(src: BlockSource): void {
