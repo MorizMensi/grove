@@ -1,0 +1,73 @@
+/* ════════════════════════════════════════════════════════════════
+   Chat — Block category palette (palette-agnostic).
+
+   Six categories: behavior · output · scope · style · safety · context.
+   Defined once at :root and once at :root[data-mode="dark"], so a
+   "behavior" chip looks the same teal in every theme. The "(cyan)"
+   label in design-prompting.md maps to the existing --teal-* primitive
+   scale; Grove has no cyan scale and adding one for a single category
+   would bloat the token surface.
+   ════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* behavior — teal */
+  --color-cat-behavior-bg: var(--teal-50);
+  --color-cat-behavior-border: var(--teal-200);
+  --color-cat-behavior-text: var(--teal-700);
+
+  /* output — violet */
+  --color-cat-output-bg: var(--violet-50);
+  --color-cat-output-border: var(--violet-200);
+  --color-cat-output-text: var(--violet-700);
+
+  /* scope — amber */
+  --color-cat-scope-bg: var(--amber-50);
+  --color-cat-scope-border: var(--amber-200);
+  --color-cat-scope-text: var(--amber-700);
+
+  /* style — rose */
+  --color-cat-style-bg: var(--rose-50);
+  --color-cat-style-border: var(--rose-200);
+  --color-cat-style-text: var(--rose-700);
+
+  /* safety — reuses --color-error-* (lives in each theme file) */
+  --color-cat-safety-bg: var(--color-error-bg);
+  --color-cat-safety-border: var(--color-error-border);
+  --color-cat-safety-text: var(--color-error-text);
+
+  /* context — slate */
+  --color-cat-context-bg: var(--slate-50);
+  --color-cat-context-border: var(--slate-200);
+  --color-cat-context-text: var(--slate-700);
+
+  /* free-form — neutral, label-less, no left bar */
+  --color-freeform-bg: var(--color-bg-surface);
+  --color-freeform-border: var(--color-border-muted);
+  --color-freeform-text: var(--color-text-primary);
+}
+
+:root[data-mode="dark"] {
+  --color-cat-behavior-bg: rgba(45, 212, 191, 0.12);
+  --color-cat-behavior-border: var(--teal-800);
+  --color-cat-behavior-text: var(--teal-300);
+
+  --color-cat-output-bg: rgba(167, 139, 250, 0.12);
+  --color-cat-output-border: var(--violet-800);
+  --color-cat-output-text: var(--violet-300);
+
+  --color-cat-scope-bg: rgba(251, 191, 36, 0.12);
+  --color-cat-scope-border: var(--amber-800);
+  --color-cat-scope-text: var(--amber-300);
+
+  --color-cat-style-bg: rgba(251, 113, 133, 0.12);
+  --color-cat-style-border: var(--rose-800);
+  --color-cat-style-text: var(--rose-300);
+
+  --color-cat-safety-bg: var(--color-error-bg);
+  --color-cat-safety-border: var(--color-error-border);
+  --color-cat-safety-text: var(--color-error-text);
+
+  --color-cat-context-bg: rgba(148, 163, 184, 0.12);
+  --color-cat-context-border: var(--slate-800);
+  --color-cat-context-text: var(--slate-300);
+}

@@ -1,0 +1,19 @@
+/* ════════════════════════════════════════════════════════════════
+   Chat — Drop-zone tokens (theme-tinted).
+
+   The drop zone follows the focus-ring color so a dragging cursor's
+   "where will it land" hint inherits the theme's accent (emerald in
+   Grove, amber in Saffron, …). Each theme file would normally
+   declare these inside its own [data-theme] block; for v1 we
+   centralize the formula and let each theme take it on by default.
+   ════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* light mode default — 6% tint of focus color over surface */
+  --color-dropzone-bg: color-mix(in srgb, var(--color-border-focus) 6%, transparent);
+  --color-dropzone-border: var(--color-border-focus);
+}
+
+:root[data-mode="dark"] {
+  --color-dropzone-bg: color-mix(in srgb, var(--color-border-focus) 10%, transparent);
+}
