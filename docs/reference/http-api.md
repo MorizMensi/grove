@@ -17,6 +17,9 @@ flowchart LR
   C -->|DELETE| DDEL["/api/documents?path="]
   C -->|GET| CAP["/api/capabilities"]
   C -->|POST json| O["/api/open"]
+  C -->|POST json| CHS["/api/chat/sessions (POST)"]
+  C -->|GET sse| CHST["/api/chat/sessions/:id/stream"]
+  C -->|GET| CHCWD["/api/chat/cwds"]
   C -->|GET| CT["/_content/&lt;path&gt;"]
   C -->|GET| SPA["/ (catch-all)"]
 ```
@@ -462,6 +465,138 @@ or `{ "error": "Path is not a directory" }`.
 Emitted when an action is invoked on a platform that does not
 support it (e.g., `terminal` on Linux). The capability endpoint
 should have hidden the button, but the server is still defensive.
+
+## `/api/chat/*` — chat surface
+
+The chat surface drives `claude -p` against an allowlisted cwd and
+streams its output back as SSE. Mounted only when the server was
+started with `--allow-chat`. **Without that flag every chat route
+returns 404** (not 403) — the response is indistinguishable from "no
+such route", so a passive attacker cannot fingerprint chat-disabled
+instances by status code. The SPA `/chat` route is hidden by the same
+posture (the `canMatch` guard refuses to mount the chat shell when
+`/api/capabilities` reports `supports.chat: false`).
+
+Source:
+[`server/chat/chat-router.ts`](https://github.com/MorizMensi/grove/blob/main/server/chat/chat-router.ts)
+
+### Middleware chain
+
+```
+requireChat(allowChat)   # 404 not-found when --allow-chat absent
+  → csrfOrigin           # 403 bad-origin on Origin/Host mismatch
+  → jsonOnly             # 415 (POST routes only)
+  → express.json({limit})  # 256kb on /sessions, 100kb on /answer
+  → jsonErrorHandler
+  → handler
+```
+
+The 404 from `requireChat` runs *first* so the existence of the chat
+surface cannot be probed via a CSRF mismatch (which would otherwise
+leak 403 instead of 404).
+
+### Cwd allowlist
+
+Every cwd handed to `claude -p` passes through
+[`cwd-allowlist.ts`](https://github.com/MorizMensi/grove/blob/main/server/chat/cwd-allowlist.ts):
+realpath containment check, NUL-byte rejection, separator-boundary
+match (so `/projects/foo` does not allow `/projects/foobar`). The
+returned realpath is what the spawned process actually uses, closing
+TOCTOU regressions on symlinked roots.
+
+### `POST /api/chat/sessions`
+
+Start a new run. Body cap: 256 KB.
+
+```json
+{
+  "role": "plan",
+  "mode": "plan",
+  "cwd": "/work/grove",
+  "allowedTools": ["Read", "Grep"],
+  "blocks": [ /* PlacedBlock[] */ ],
+  "body": "free-form prompt text"
+}
+```
+
+Returns:
+
+```json
+{ "sessionId": "mock-1" }
+```
+
+`cwd` is checked against the allowlist; rejection → 403
+`cwd-not-allowed`.
+
+### `GET /api/chat/sessions`
+
+List recent / running sessions:
+
+```json
+[
+  {
+    "id": "mock-1",
+    "header": {
+      "role": "plan",
+      "mode": "plan",
+      "cwd": "/work/grove",
+      "status": "running",
+      "startedAt": "2026-05-05T12:00:00Z"
+    }
+  }
+]
+```
+
+### `GET /api/chat/sessions/:id/stream`
+
+Open an SSE stream of the live run. Frames:
+
+- **Default `message` event** — raw stream-JSON from `claude -p`
+  (`type` ∈ `system`, `assistant`, `user`, `result`).
+- **`event: status`** — synthetic lifecycle (`spawned` / `aborted` /
+  `timeout` / `done` / `error`).
+- **`event: question`** — synthetic, from the grove-ask MCP bridge
+  (Phase 6).
+
+### `GET /api/chat/sessions/:id/log`
+
+Same wire format as `/stream`, but replays a finished session from
+the durable JSONL cache and ends.
+
+### `POST /api/chat/sessions/:id/answer`
+
+Body cap: 100 KB. Body shape:
+
+```json
+{
+  "qid": "q-1",
+  "answers": {
+    "Continue?": { "selected": ["yes"], "typedText": "" }
+  }
+}
+```
+
+Returns 204. The answer is forwarded over the per-session unix socket
+to the grove-ask MCP server (Phase 6).
+
+### `POST /api/chat/sessions/:id/abort`
+
+Empty body. Returns 204; emits `event: status\ndata: {state:"aborted"}`
+on the live SSE stream for the matching `:id`.
+
+### `GET /api/chat/cwds`
+
+Returns the configured allowlist:
+
+```json
+{
+  "cwds": ["/work/grove", "/work/grove-plugins"],
+  "default": "/work/grove"
+}
+```
+
+`default` reflects `--chat-default-cwd` if supplied, otherwise the
+first root.
 
 ## `GET /_content/<path>`
 
