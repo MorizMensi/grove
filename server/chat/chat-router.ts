@@ -239,6 +239,11 @@ function installRealHandlers(router: Router, options: RealOptions): void {
       const mode = parseMode(body['mode']);
       const cwd = typeof body['cwd'] === 'string' ? body['cwd'] : options.defaultCwd ?? '';
       const allowedTools = parseStringArray(body['allowedTools']);
+      const disallowedTools = parseStringArray(body['disallowedTools']);
+      const systemPromptAddendum =
+        typeof body['systemPromptAddendum'] === 'string'
+          ? body['systemPromptAddendum']
+          : undefined;
       const blocks = Array.isArray(body['blocks']) ? (body['blocks'] as PlacedBlock[]) : [];
       const tail = typeof body['body'] === 'string' ? body['body'] : '';
 
@@ -253,10 +258,16 @@ function installRealHandlers(router: Router, options: RealOptions): void {
       }
 
       const prompt = assemblePrompt(blocks, tail);
+      /* claude-runner unconditionally appends `AskUserQuestion` to
+       * --disallowedTools regardless of what `disallowedTools`
+       * contains, so a hostile or careless body cannot re-enable the
+       * built-in tool that bypasses our question modal. */
       const spawnReq: SpawnRequest = {
         prompt,
         mode,
         allowedTools,
+        disallowedTools,
+        ...(systemPromptAddendum ? { systemPromptAddendum } : {}),
         cwd: realCwd,
         mcpConfigPath: options.mcpConfigPath ?? '',
         role,

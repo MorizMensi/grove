@@ -372,6 +372,67 @@ test('configurable concurrent cap', () => {
   assert.throws(() => manager.spawn(REQ), TooManyConcurrentError);
 });
 
+/* ── AskUserQuestion is always disallowed at the spawn boundary ── */
+
+interface CapturedSpawn {
+  argv: readonly string[];
+  cwd: string | undefined;
+  env: NodeJS.ProcessEnv;
+}
+
+function captureSpawn(): {
+  manager: SessionManager;
+  captured: CapturedSpawn[];
+} {
+  const captured: CapturedSpawn[] = [];
+  const spawnFn: SpawnFn = (_command, args, opts) => {
+    captured.push({
+      argv: [...args],
+      cwd: typeof opts.cwd === 'string' ? opts.cwd : undefined,
+      env: opts.env ?? {},
+    });
+    return new FakeChild();
+  };
+  const manager = new SessionManager({
+    command: '/fake',
+    parentEnv: { PATH: '/usr/bin' },
+    spawnFn,
+  });
+  return { manager, captured };
+}
+
+function disallowedToolsOf(argv: readonly string[]): string[] {
+  const idx = argv.indexOf('--disallowedTools');
+  if (idx === -1) return [];
+  return (argv[idx + 1] ?? '').split(',');
+}
+
+test('every spawn forces AskUserQuestion onto --disallowedTools', () => {
+  const { manager, captured } = captureSpawn();
+  manager.spawn(REQ);
+  assert.equal(captured.length, 1);
+  assert.ok(disallowedToolsOf(captured[0].argv).includes('AskUserQuestion'));
+});
+
+test('caller-supplied disallowedTools are merged with AskUserQuestion', () => {
+  const { manager, captured } = captureSpawn();
+  manager.spawn({
+    ...REQ,
+    disallowedTools: ['Bash', 'WebFetch'],
+  });
+  const tools = disallowedToolsOf(captured[0].argv).sort();
+  assert.deepEqual(tools, ['AskUserQuestion', 'Bash', 'WebFetch'].sort());
+});
+
+test('caller cannot omit AskUserQuestion via empty disallowedTools', () => {
+  const { manager, captured } = captureSpawn();
+  manager.spawn({
+    ...REQ,
+    disallowedTools: [],
+  });
+  assert.ok(disallowedToolsOf(captured[0].argv).includes('AskUserQuestion'));
+});
+
 /* Wall-clock cap. We model the 30-min real cap via wallClockMs=30 in
  * tests so the suite stays fast. */
 test('wall-clock cap flips status to timeout and SIGTERMs', async () => {
