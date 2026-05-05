@@ -17,211 +17,26 @@ import type {
   Role,
 } from '@shared/types/chat';
 
+import { BUILTIN_ROLES } from './roles.builtin';
+import { BUILTIN_BLOCKS } from './blocks.builtin';
+
 /* ── Roles ───────────────────────────────────────────────────────── */
 
-export const MOCK_ROLES: readonly Role[] = [
-  {
-    id: 'plan',
-    label: 'Plan',
-    prefix: '/everything-claude-code:plan',
-    mode: 'plan',
-    allowedTools: [
-      'Read',
-      'Grep',
-      'Glob',
-      'WebFetch',
-      'WebSearch',
-      'mcp__grove-ask__ask_user',
-    ],
-    description: 'Plan a feature; produce a markdown plan, no code.',
-    builtin: true,
-  },
-  {
-    id: 'code-review',
-    label: 'Code review (local)',
-    prefix: '/everything-claude-code:code-review',
-    mode: 'default',
-    allowedTools: [
-      'Read',
-      'Grep',
-      'Glob',
-      'WebFetch',
-      'WebSearch',
-      'mcp__grove-ask__ask_user',
-    ],
-    builtin: true,
-  },
-  {
-    id: 'security-review',
-    label: 'Security review',
-    prefix: '/security-review',
-    mode: 'default',
-    allowedTools: [
-      'Read',
-      'Grep',
-      'Glob',
-      'WebFetch',
-      'WebSearch',
-      'mcp__grove-ask__ask_user',
-    ],
-    builtin: true,
-  },
-  {
-    id: 'implement-tdd',
-    label: 'Implement (TDD)',
-    prefix: '',
-    mode: 'acceptEdits',
-    allowedTools: [
-      'Read',
-      'Grep',
-      'Glob',
-      'WebFetch',
-      'WebSearch',
-      'mcp__grove-ask__ask_user',
-      'Edit',
-      'Write',
-      'Bash(git:*)',
-      'Bash(npm test:*)',
-      'Bash(npm run build:*)',
-    ],
-    builtin: true,
-  },
-  {
-    id: 'implement-broad',
-    label: 'Implement (broad)',
-    prefix: '',
-    mode: 'acceptEdits',
-    allowedTools: [
-      'Read',
-      'Grep',
-      'Glob',
-      'WebFetch',
-      'WebSearch',
-      'mcp__grove-ask__ask_user',
-      'Edit',
-      'Write',
-      'Bash',
-      'MultiEdit',
-    ],
-    builtin: true,
-  },
-  {
-    id: 'free-form',
-    label: 'Free-form',
-    prefix: '',
-    mode: 'default',
-    allowedTools: [
-      'Read',
-      'Grep',
-      'Glob',
-      'WebFetch',
-      'WebSearch',
-      'mcp__grove-ask__ask_user',
-      'Edit',
-      'Write',
-      'Bash(git:*)',
-    ],
-    builtin: true,
-  },
-  {
-    id: 'user-rebase-helper',
-    label: 'Rebase helper',
-    prefix: '',
-    mode: 'default',
-    allowedTools: ['Bash(git:*)', 'Read', 'mcp__grove-ask__ask_user'],
-    description: 'A user-defined role for guided rebases.',
-    builtin: false,
-  },
-];
+const MOCK_USER_ROLE: Role = {
+  id: 'user-rebase-helper',
+  label: 'Rebase helper',
+  prefix: '',
+  mode: 'default',
+  allowedTools: ['Bash(git:*)', 'Read', 'mcp__grove-ask__ask_user'],
+  description: 'A user-defined role for guided rebases.',
+  builtin: false,
+};
+
+export const MOCK_ROLES: readonly Role[] = [...BUILTIN_ROLES, MOCK_USER_ROLE];
 
 /* ── Block sources (palette) ─────────────────────────────────────── */
 
-export const MOCK_BLOCK_SOURCES: readonly BlockSource[] = [
-  {
-    id: 'behavior:ask-questions',
-    category: 'behavior',
-    label: 'ask-questions',
-    body: 'Use the questions tool to clarify any ambiguity before producing an answer.',
-    builtin: true,
-  },
-  {
-    id: 'behavior:no-assumptions',
-    category: 'behavior',
-    label: 'no-assumptions',
-    body: 'State assumptions explicitly; do not silently fill gaps.',
-    builtin: true,
-  },
-  {
-    id: 'output:design-doc',
-    category: 'output',
-    label: 'design-doc',
-    body: 'Produce a markdown design document only. Do not implement.',
-    builtin: true,
-  },
-  {
-    id: 'output:single-commit',
-    category: 'output',
-    label: 'single-commit',
-    body: 'Produce one focused commit; if the message needs "and", split it.',
-    builtin: true,
-  },
-  {
-    id: 'scope:single-file',
-    category: 'scope',
-    label: 'single-file',
-    body: 'Limit changes to a single file. Reject scope creep.',
-    builtin: true,
-  },
-  {
-    id: 'scope:respect-feature-folder',
-    category: 'scope',
-    label: 'respect-feature-folder',
-    body: 'Stay within the feature folder relevant to the task.',
-    builtin: true,
-  },
-  {
-    id: 'style:match-existing',
-    category: 'style',
-    label: 'match-existing',
-    body: 'Match existing patterns and conventions; do not introduce new dependencies.',
-    builtin: true,
-  },
-  {
-    id: 'style:no-comments',
-    category: 'style',
-    label: 'no-comments',
-    body: 'Default to no comments. Only add a comment when the WHY is non-obvious.',
-    builtin: true,
-  },
-  {
-    id: 'safety:no-destructive-shell',
-    category: 'safety',
-    label: 'no-destructive-shell',
-    body: 'Do not run destructive shell commands. Confirm before any rm/reset/force-push.',
-    builtin: true,
-  },
-  {
-    id: 'safety:no-network',
-    category: 'safety',
-    label: 'no-network',
-    body: 'Do not perform network calls (no curl, no fetch, no package installs).',
-    builtin: true,
-  },
-  {
-    id: 'context:read-claudemd',
-    category: 'context',
-    label: 'read-claudemd',
-    body: 'Before starting, read `CLAUDE.md` for project conventions.',
-    builtin: true,
-  },
-  {
-    id: 'context:read-editor-design',
-    category: 'context',
-    label: 'read-editor-design',
-    body: 'Before touching the editor, read `editor-design.md`.',
-    builtin: true,
-  },
-];
+export const MOCK_BLOCK_SOURCES: readonly BlockSource[] = BUILTIN_BLOCKS;
 
 /* ── A pre-populated canvas ──────────────────────────────────────── */
 
