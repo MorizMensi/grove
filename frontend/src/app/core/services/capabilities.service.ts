@@ -1,6 +1,6 @@
 import { inject, Injectable, signal, type Signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { take } from 'rxjs/operators';
+import { catchError, of, shareReplay, take, type Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 export interface Capabilities {
@@ -57,20 +57,40 @@ export class CapabilitiesService {
     environment.mode === 'wiki' ? WIKI_CAPABILITIES : OPTIMISTIC_DEFAULT,
   );
 
+  /**
+   * Memoized Observable wrapping the bootstrap HTTP call. Subscribers
+   * (the constructor + every route guard) share the same response.
+   * Errors degrade to OPTIMISTIC_DEFAULT — same posture as before.
+   */
+  private readonly bootstrap$: Observable<Capabilities>;
+
   constructor() {
-    if (environment.mode === 'wiki') return;
-    this.http
+    if (environment.mode === 'wiki') {
+      this.bootstrap$ = of(WIKI_CAPABILITIES).pipe(shareReplay(1));
+      return;
+    }
+    this.bootstrap$ = this.http
       .get<Capabilities>('/api/capabilities')
-      .pipe(take(1))
-      .subscribe({
-        next: (caps) => this.capabilitiesSignal.set(caps),
-        // On error keep the optimistic default. The individual /api/open
-        // call will return 501 if a button shouldn't have been shown.
-        error: () => undefined,
-      });
+      .pipe(
+        catchError(() => of(OPTIMISTIC_DEFAULT)),
+        shareReplay(1),
+      );
+    this.bootstrap$.pipe(take(1)).subscribe({
+      next: (caps) => this.capabilitiesSignal.set(caps),
+    });
   }
 
   get capabilities(): Signal<Capabilities> {
     return this.capabilitiesSignal.asReadonly();
+  }
+
+  /**
+   * Resolve once the bootstrap HTTP call has settled. Route guards use
+   * this to defer their decision until the server has reported its
+   * actual capability set, so the optimistic default doesn't 404 a
+   * route that would otherwise be visible.
+   */
+  whenReady(): Observable<Capabilities> {
+    return this.bootstrap$.pipe(take(1));
   }
 }

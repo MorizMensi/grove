@@ -1,5 +1,8 @@
-import { CanDeactivateFn, Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { CanDeactivateFn, CanMatchFn, Routes } from '@angular/router';
+import { map } from 'rxjs/operators';
 import type { DocumentShellComponent } from './features/document-shell/document-shell.component';
+import { CapabilitiesService } from './core/services/capabilities.service';
 
 /**
  * Functional canDeactivate guard that delegates to the shell so the component owns
@@ -8,14 +11,29 @@ import type { DocumentShellComponent } from './features/document-shell/document-
 const shellCanDeactivate: CanDeactivateFn<DocumentShellComponent> = (component) =>
   component.canDeactivate();
 
+/**
+ * Match `/chat` only when the server has confirmed `--allow-chat`.
+ * When chat is off, the route doesn't match — the wildcard fallback
+ * handles the URL the same way it would for any other unknown path.
+ * The 404 posture is enforced server-side; this guard simply hides
+ * the chat surface from the SPA so unsupported builds never try to
+ * mount it.
+ */
+const chatCapability: CanMatchFn = () => {
+  const caps = inject(CapabilitiesService);
+  return caps.whenReady().pipe(map((c) => c.supports.chat === true));
+};
+
 export const routes: Routes = [
   {
     path: 'chat',
+    canMatch: [chatCapability],
     loadComponent: () =>
       import('./features/chat/chat-shell.component').then((m) => m.ChatShellComponent),
   },
   {
     path: 'chat/:sessionId',
+    canMatch: [chatCapability],
     loadComponent: () =>
       import('./features/chat/chat-shell.component').then((m) => m.ChatShellComponent),
   },
