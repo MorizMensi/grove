@@ -146,3 +146,101 @@ test('answer returns false when no child is connected', async () => {
     await bridge.close();
   }
 });
+
+/* ── close-and-reopen of the child connection ────────────────── */
+
+test('bridge survives a child disconnect + reconnect', async () => {
+  const bridge = await createAskBridge({ sessionId: 's-1' });
+  try {
+    /* First child: register, send a question, then disconnect. */
+    const childA = await connectChild(bridge.socketPath);
+    childA.framer.send({ kind: 'register', sessionId: 's-1' });
+    await bridge.registered;
+
+    const observed: string[] = [];
+    bridge.onQuestion((qid) => observed.push(qid));
+
+    childA.framer.send({
+      kind: 'question',
+      id: 'q-1',
+      payload: { questions: [] },
+    });
+    await tick(20);
+    assert.deepEqual(observed, ['q-1']);
+
+    childA.close();
+    await tick(20);
+    assert.equal(bridge.isConnected(), false);
+
+    /* Second child: register again, send a question. The same
+     * subscriber should still see it. */
+    const childB = await connectChild(bridge.socketPath);
+    childB.framer.send({ kind: 'register', sessionId: 's-1' });
+    await tick(20);
+    assert.equal(bridge.isConnected(), true);
+
+    childB.framer.send({
+      kind: 'question',
+      id: 'q-2',
+      payload: { questions: [] },
+    });
+    await tick(20);
+    assert.deepEqual(observed, ['q-1', 'q-2']);
+
+    /* Answer travels to the new child, not the old one. */
+    bridge.answer('q-2', { answers: { 'follow-up?': 'sure' } });
+    await tick(20);
+    const ansB = childB.frames.find((f) => f['kind'] === 'answer');
+    assert.ok(ansB, 'second child receives the answer');
+    childB.close();
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('answer to a stale qid after child disconnect returns false', async () => {
+  const bridge = await createAskBridge({ sessionId: 's-1' });
+  try {
+    const child = await connectChild(bridge.socketPath);
+    child.framer.send({ kind: 'register', sessionId: 's-1' });
+    await bridge.registered;
+    child.framer.send({
+      kind: 'question',
+      id: 'q-1',
+      payload: { questions: [] },
+    });
+    await tick(20);
+    child.close();
+    await tick(20);
+    /* No connected child → answer cannot be delivered. */
+    assert.equal(bridge.answer('q-1', { answers: {} }), false);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('a second register on top of an active connection takes over', async () => {
+  const bridge = await createAskBridge({ sessionId: 's-1' });
+  try {
+    const childA = await connectChild(bridge.socketPath);
+    childA.framer.send({ kind: 'register', sessionId: 's-1' });
+    await bridge.registered;
+
+    /* A new child connects without childA disconnecting first. The
+     * spec lets last-write-win so a fresh claude run can stomp a
+     * stale one. */
+    const childB = await connectChild(bridge.socketPath);
+    childB.framer.send({ kind: 'register', sessionId: 's-1' });
+    await tick(50);
+
+    /* Answers now go to childB. */
+    bridge.answer('q-1', { answers: {} });
+    await tick(20);
+    const ansB = childB.frames.find((f) => f['kind'] === 'answer');
+    assert.ok(ansB, 'childB receives the answer after takeover');
+    childA.close();
+    childB.close();
+  } finally {
+    await bridge.close();
+  }
+});
