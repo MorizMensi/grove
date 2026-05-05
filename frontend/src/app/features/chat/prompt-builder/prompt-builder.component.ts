@@ -95,6 +95,7 @@ let counter = 1000;
           (moveUp)="onMoveUp($event)"
           (moveDown)="onMoveDown($event)"
           (dropFromPalette)="onDropFromPalette($event)"
+          (createFreeform)="onCreateFreeform($event)"
           (split)="onSplit($event)"
           (mergeWithPrev)="onMergeWithPrev($event)"
         ></grove-chat-prompt-canvas>
@@ -416,6 +417,19 @@ export class PromptBuilderComponent implements OnInit {
 
   protected onMergeWithPrev(payload: { instanceId: string }): void {
     this.canvas.update((c) => mergeFreeformInto(c, payload.instanceId));
+  }
+
+  protected onCreateFreeform(payload: { initialBody?: string }): void {
+    const id = `placed-${++counter}`;
+    const placed: PlacedBlock = {
+      instanceId: id,
+      sourceId: null,
+      category: null,
+      label: null,
+      body: payload.initialBody ?? '',
+    };
+    this.canvas.update((c) => [...c, placed]);
+    this.pendingFocusId.set(id);
   }
 
   protected onContextPathChange(payload: {

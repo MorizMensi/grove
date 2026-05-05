@@ -49,10 +49,16 @@ function isContext(b: PlacedBlock): boolean {
       (drop)="onDropCanvas($event)"
     >
       @if (canvas().length === 0) {
-        <div class="empty-state">
+        <button
+          type="button"
+          class="empty-state"
+          (click)="onEmptyClick()"
+          (keydown)="onEmptyKeydown($event)"
+          [attr.aria-label]="'Add a free-form block'"
+        >
           <p class="big">Drag a block from the palette,</p>
           <p>or start typing to add a free-form block.</p>
-        </div>
+        </button>
       } @else {
         <grove-chat-drop-indicator [active]="dragOverIndex() === 0" />
         @for (block of canvas(); track block.instanceId; let i = $index) {
@@ -140,6 +146,22 @@ function isContext(b: PlacedBlock): boolean {
       }
       .empty-state {
         color: var(--color-text-muted);
+        appearance: none;
+        background: transparent;
+        border: 0;
+        cursor: text;
+        padding: var(--space-4);
+        width: 100%;
+        text-align: center;
+        font: inherit;
+      }
+      .empty-state:hover {
+        color: var(--color-text-secondary);
+      }
+      .empty-state:focus-visible {
+        outline: 2px solid var(--color-border-focus);
+        outline-offset: 2px;
+        border-radius: var(--radius-md);
       }
       .empty-state .big {
         margin: 0;
@@ -171,6 +193,9 @@ export class PromptCanvasComponent {
   readonly moveUp = output<string>();
   readonly moveDown = output<string>();
   readonly dropFromPalette = output<{ at: number }>();
+  /** Empty-canvas affordance: parent creates an empty free-form block
+   *  and sets pendingFocus so the new block grabs the caret. */
+  readonly createFreeform = output<{ initialBody?: string }>();
   readonly split = output<{
     instanceId: string;
     above: string;
@@ -192,6 +217,23 @@ export class PromptCanvasComponent {
 
   protected onCancelLift(): void {
     this.liftedInstanceId.set(null);
+  }
+
+  protected onEmptyClick(): void {
+    if (this.readonly()) return;
+    this.createFreeform.emit({});
+  }
+
+  protected onEmptyKeydown(ev: KeyboardEvent): void {
+    if (this.readonly()) return;
+    /* Bubble printable keystrokes into a fresh free-form block —
+     * the user starts typing without first clicking, the canvas
+     * materialises the block, the block grabs focus, the keystroke
+     * is replayed by the browser into its textarea. */
+    if (ev.key.length === 1 && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+      this.createFreeform.emit({ initialBody: ev.key });
+      ev.preventDefault();
+    }
   }
 
   protected isFreeformBlock(b: PlacedBlock): boolean {
