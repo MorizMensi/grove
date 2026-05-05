@@ -1,0 +1,175 @@
+/* Block chip — bar shape with a 4px left edge in category color.
+   Free-form variant has no left bar and a neutral background. */
+
+:host {
+  display: block;
+}
+
+.chip {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  background: var(--chip-bg);
+  border: 1px solid var(--chip-border);
+  border-left: 4px solid var(--chip-accent);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  min-height: calc(var(--space-2) * 2 + 1.4em);
+  transition: box-shadow var(--transition-fast),
+    background var(--transition-fast);
+}
+
+/* Per-category tokens — drives --chip-bg / --chip-border / --chip-accent */
+.chip[data-category='behavior'] {
+  --chip-bg: var(--color-cat-behavior-bg);
+  --chip-border: var(--color-cat-behavior-border);
+  --chip-accent: var(--color-cat-behavior-text);
+}
+.chip[data-category='output'] {
+  --chip-bg: var(--color-cat-output-bg);
+  --chip-border: var(--color-cat-output-border);
+  --chip-accent: var(--color-cat-output-text);
+}
+.chip[data-category='scope'] {
+  --chip-bg: var(--color-cat-scope-bg);
+  --chip-border: var(--color-cat-scope-border);
+  --chip-accent: var(--color-cat-scope-text);
+}
+.chip[data-category='style'] {
+  --chip-bg: var(--color-cat-style-bg);
+  --chip-border: var(--color-cat-style-border);
+  --chip-accent: var(--color-cat-style-text);
+}
+.chip[data-category='safety'] {
+  --chip-bg: var(--color-cat-safety-bg);
+  --chip-border: var(--color-cat-safety-border);
+  --chip-accent: var(--color-cat-safety-text);
+}
+.chip[data-category='context'] {
+  --chip-bg: var(--color-cat-context-bg);
+  --chip-border: var(--color-cat-context-border);
+  --chip-accent: var(--color-cat-context-text);
+}
+
+/* Free-form: no category, no left bar */
+.chip:not([data-category]) {
+  --chip-bg: var(--color-freeform-bg);
+  --chip-border: var(--color-freeform-border);
+  border-left-width: 1px;
+  border-left-color: var(--chip-border);
+}
+
+/* Mode-specific tweaks */
+.chip[data-mode='palette'] {
+  cursor: grab;
+}
+.chip[data-mode='palette']:hover {
+  box-shadow: var(--shadow-xs);
+}
+.chip[data-mode='tool-row'] {
+  font-size: var(--font-size-xs);
+  padding: var(--space-1) var(--space-2);
+  min-height: 0;
+  border-left-width: 1px;
+  border-left-color: var(--chip-border);
+}
+.chip.dragging {
+  opacity: 0.6;
+  box-shadow: var(--shadow-md);
+  cursor: grabbing;
+}
+.chip.editing {
+  background: var(--color-bg-surface);
+}
+
+.handle {
+  appearance: none;
+  background: none;
+  border: 0;
+  font-size: 1.1rem;
+  color: var(--color-text-muted);
+  cursor: grab;
+  padding: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.handle:hover {
+  color: var(--color-text-secondary);
+}
+.handle[hidden] {
+  display: none;
+}
+
+.cat {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--chip-accent);
+  white-space: nowrap;
+}
+
+.body {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+.body.editor {
+  appearance: none;
+  background: var(--color-bg-inset);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+  font-family: inherit;
+  resize: vertical;
+  width: 100%;
+  font-size: inherit;
+  color: inherit;
+}
+
+.actions {
+  display: inline-flex;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.icon-btn {
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--color-text-muted);
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background var(--transition-fast),
+    color var(--transition-fast);
+}
+.icon-btn:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+.icon-btn.danger:hover {
+  color: var(--color-error-text);
+}
+.icon-btn:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+/* Free-form should have a slightly larger body font, per spec */
+.chip:not([data-category]) .body:not(.editor) {
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-normal);
+}
