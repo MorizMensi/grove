@@ -10,9 +10,17 @@
  *   requireChat(allowChat) → csrfOrigin → route-local body parser
  *   → jsonErrorHandler → handler.
  *
- * v1 (Phase 4) returns shape-correct mock responses. Phase 5 swaps the
- * handlers for real `claude` spawn + JSONL replay; the route shapes do
- * not change.
+ * The session-related routes have two implementations:
+ *
+ *   - When `sessionManager` and `jsonlLog` are passed, routes drive a
+ *     real `claude -p` spawn through `SessionManager` and persist
+ *     every frame to `~/.cache/grove-chat/<sid>.jsonl`. This is the
+ *     production wiring (Phase 5.8).
+ *
+ *   - Otherwise (the path used by the gate-order regression suite and
+ *     existing screenshots of the Phase-4 backend) routes replay a
+ *     recorded JSONL fixture. The wire shape is identical so the
+ *     frontend can't tell.
  */
 import express, {
   Router,
@@ -27,7 +35,20 @@ import { EventEmitter } from 'node:events';
 
 import { csrfOrigin } from './chat-csrf.js';
 import type { CwdAllowlist } from './cwd-allowlist.js';
+import type { JsonlLog, LogFrame } from './jsonl-log.js';
+import {
+  TooManyConcurrentError,
+  type ManagedSession,
+  type SessionFrame,
+  type SessionManager,
+  type SpawnRequest,
+} from './session-manager.js';
 import type { ChatSession } from './session-types.js';
+import type {
+  PermissionMode,
+  PlacedBlock,
+  RunHeader,
+} from '../../shared/types/chat.js';
 
 export interface ChatRouterOptions {
   allowChat: boolean;
@@ -41,26 +62,20 @@ export interface ChatRouterOptions {
    * the UI has something to render against.
    */
   streamTickMs?: number;
-}
-
-/* ── Frame types ────────────────────────────────────────────────── */
-
-type RawFrame = { type: string; [key: string]: unknown };
-
-interface SseEvent {
-  /** SSE event name; absent → defaults to "message". */
-  event?: string;
-  data: unknown;
-}
-
-interface SessionState {
-  meta: ChatSession;
-  /** Replay buffer of frames already streamed (for late subscribers). */
-  history: SseEvent[];
-  emitter: EventEmitter;
-  /** Set true on first abort so further reads append the status frame. */
-  aborted: boolean;
-  done: boolean;
+  /**
+   * Real-mode dependency. When provided alongside `jsonlLog`, the
+   * session-related routes drive a real `claude -p` spawn instead of
+   * the canned fixture. Phase 5.8+.
+   */
+  sessionManager?: SessionManager;
+  /** Real-mode dependency. See `sessionManager`. */
+  jsonlLog?: JsonlLog;
+  /**
+   * Path to the `--mcp-config` JSON file forwarded to claude. Phase 6
+   * generates this per session; Phase 5.8 accepts an operator-supplied
+   * placeholder so the spawn surface is wired end to end.
+   */
+  mcpConfigPath?: string;
 }
 
 /* ── require-chat ───────────────────────────────────────────────── */
@@ -111,6 +126,28 @@ function jsonErrorHandler(
   next(err);
 }
 
+/* ── SSE wire ──────────────────────────────────────────────────── */
+
+interface SseEvent {
+  /** SSE event name; absent → defaults to "message". */
+  event?: string;
+  data: unknown;
+}
+
+function openSse(res: Response): void {
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+}
+
+function writeSseEvent(res: Response, ev: SseEvent): void {
+  if (ev.event) res.write(`event: ${ev.event}\n`);
+  res.write(`data: ${JSON.stringify(ev.data)}\n\n`);
+}
+
 /* ── Mock JSONL fixture ─────────────────────────────────────────── */
 
 const FIXTURE_PATH = (() => {
@@ -127,26 +164,19 @@ async function loadFixtureFrames(): Promise<SseEvent[]> {
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l.length > 0)
-    .map((l) => ({ data: JSON.parse(l) as RawFrame }));
+    .map((l) => ({ data: JSON.parse(l) as unknown }));
   fixtureCache = frames;
   return frames;
 }
 
-/* ── SSE wire ──────────────────────────────────────────────────── */
+/* ── Mock session map (used when sessionManager is absent) ────── */
 
-function openSse(res: Response): void {
-  res.statusCode = 200;
-  res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('Connection', 'keep-alive');
-  /* Disable proxy buffering when an Nginx/Caddy is in front. */
-  res.setHeader('X-Accel-Buffering', 'no');
-  res.flushHeaders?.();
-}
-
-function writeSseEvent(res: Response, ev: SseEvent): void {
-  if (ev.event) res.write(`event: ${ev.event}\n`);
-  res.write(`data: ${JSON.stringify(ev.data)}\n\n`);
+interface MockSessionState {
+  meta: ChatSession;
+  history: SseEvent[];
+  emitter: EventEmitter;
+  aborted: boolean;
+  done: boolean;
 }
 
 /* ── Router ─────────────────────────────────────────────────────── */
@@ -154,8 +184,6 @@ function writeSseEvent(res: Response, ev: SseEvent): void {
 export function chatRouter(options: ChatRouterOptions): Router {
   const router = Router();
   const allowChat = options.allowChat === true;
-  const tickMs = Math.max(0, options.streamTickMs ?? 50);
-  const sessions = new Map<string, SessionState>();
 
   /* Apply the require-chat gate to every chat route. Mounted first so
    * even unknown sub-paths under `/api/chat/*` 404 when chat is off. */
@@ -167,7 +195,241 @@ export function chatRouter(options: ChatRouterOptions): Router {
    * content the requester just asked claude to read. */
   router.use(csrfOrigin);
 
-  /* ── POST /api/chat/sessions ─────────────────────────────────── */
+  if (options.sessionManager && options.jsonlLog) {
+    installRealHandlers(router, {
+      ...options,
+      sessionManager: options.sessionManager,
+      jsonlLog: options.jsonlLog,
+    });
+  } else {
+    installMockHandlers(router, options);
+  }
+
+  /* ── GET /api/chat/cwds ──────────────────────────────────────── */
+  router.get('/cwds', (_req, res) => {
+    const cwds = options.cwdAllowlist?.roots ?? [];
+    res.json({ cwds, default: options.defaultCwd ?? cwds[0] ?? '' });
+  });
+
+  return router;
+}
+
+/* ── Real handlers (sessionManager + jsonlLog) ─────────────────── */
+
+interface RealOptions extends ChatRouterOptions {
+  sessionManager: SessionManager;
+  jsonlLog: JsonlLog;
+}
+
+function installRealHandlers(router: Router, options: RealOptions): void {
+  const { sessionManager, jsonlLog } = options;
+
+  router.post(
+    '/sessions',
+    jsonOnly,
+    express.json({ limit: '256kb' }),
+    jsonErrorHandler,
+    async (req: Request, res: Response) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      if (typeof body !== 'object' || body === null) {
+        res.status(400).json({ error: 'bad-body' });
+        return;
+      }
+      const role = typeof body['role'] === 'string' ? body['role'] : 'plan';
+      const mode = parseMode(body['mode']);
+      const cwd = typeof body['cwd'] === 'string' ? body['cwd'] : options.defaultCwd ?? '';
+      const allowedTools = parseStringArray(body['allowedTools']);
+      const blocks = Array.isArray(body['blocks']) ? (body['blocks'] as PlacedBlock[]) : [];
+      const tail = typeof body['body'] === 'string' ? body['body'] : '';
+
+      let realCwd = cwd;
+      if (options.cwdAllowlist && cwd) {
+        try {
+          realCwd = await options.cwdAllowlist.ensureAllowed(cwd);
+        } catch {
+          res.status(403).json({ error: 'cwd-not-allowed' });
+          return;
+        }
+      }
+
+      const prompt = assemblePrompt(blocks, tail);
+      const spawnReq: SpawnRequest = {
+        prompt,
+        mode,
+        allowedTools,
+        cwd: realCwd,
+        mcpConfigPath: options.mcpConfigPath ?? '',
+        role,
+      };
+
+      let session: ManagedSession;
+      try {
+        session = sessionManager.spawn(spawnReq);
+      } catch (err) {
+        if (err instanceof TooManyConcurrentError) {
+          res.status(429).json({ error: 'too-many-concurrent' });
+          return;
+        }
+        throw err;
+      }
+
+      /* Persist initial meta + every emitted frame. Errors are
+       * swallowed: a write failure must not crash the live session,
+       * just lose durability for that frame. */
+      jsonlLog.writeMeta(session.meta).catch(() => undefined);
+      session.emitter.on('frame', (frame: SessionFrame) => {
+        jsonlLog.append(session.id, frame).catch(() => undefined);
+      });
+      session.emitter.on('end', () => {
+        jsonlLog.writeMeta(session.meta).catch(() => undefined);
+      });
+
+      res.status(201).json({ sessionId: session.id });
+    },
+  );
+
+  router.get('/sessions', async (_req, res) => {
+    /* In-memory wins on collision with disk: a running session has
+     * fresher meta than the boot-merged sidecar. */
+    const live = new Map(sessionManager.list().map((s) => [s.id, toSummary(s.meta)]));
+    const disk = await jsonlLog.loadAllMeta();
+    for (const meta of disk) {
+      if (!live.has(meta.id)) live.set(meta.id, toSummary(meta));
+    }
+    const list = Array.from(live.values()).sort((a, b) =>
+      b.header.startedAt.localeCompare(a.header.startedAt),
+    );
+    res.json(list);
+  });
+
+  router.get('/sessions/:id/stream', (req, res) => {
+    const id = String(req.params['id'] ?? '');
+    const session = sessionManager.get(id);
+    if (!session) {
+      res.status(404).json({ error: 'not-found' });
+      return;
+    }
+
+    openSse(res);
+    for (const frame of session.history) writeSseEvent(res, frame);
+
+    if (session.meta.status === 'done' || session.meta.status === 'aborted' ||
+        session.meta.status === 'error' || session.meta.status === 'timeout') {
+      res.end();
+      return;
+    }
+
+    const onFrame = (frame: SessionFrame): void => writeSseEvent(res, frame);
+    const onEnd = (): void => {
+      res.end();
+    };
+    session.emitter.on('frame', onFrame);
+    session.emitter.on('end', onEnd);
+    req.on('close', () => {
+      session.emitter.off('frame', onFrame);
+      session.emitter.off('end', onEnd);
+    });
+  });
+
+  router.get('/sessions/:id/log', async (req, res) => {
+    const id = String(req.params['id'] ?? '');
+    const meta = (await jsonlLog.loadMeta(id)) ??
+      (sessionManager.get(id)?.meta ?? null);
+    if (!meta) {
+      res.status(404).json({ error: 'not-found' });
+      return;
+    }
+    const frames = await jsonlLog.readLog(id);
+    openSse(res);
+    for (const frame of frames) writeSseEvent(res, frame as SseEvent);
+    res.end();
+  });
+
+  router.post(
+    '/sessions/:id/answer',
+    jsonOnly,
+    express.json({ limit: '100kb' }),
+    jsonErrorHandler,
+    (req: Request, res: Response) => {
+      const id = String(req.params['id'] ?? '');
+      const session = sessionManager.get(id);
+      if (!session) {
+        res.status(404).json({ error: 'not-found' });
+        return;
+      }
+      const body = (req.body ?? {}) as { qid?: unknown; answers?: unknown };
+      if (typeof body.qid !== 'string' || typeof body.answers !== 'object') {
+        res.status(400).json({ error: 'bad-body' });
+        return;
+      }
+      /* Phase 6 wires this to the grove-ask MCP bridge. For now the
+       * route just acknowledges so the client side can develop. */
+      res.status(204).end();
+    },
+  );
+
+  router.post('/sessions/:id/abort', async (req, res) => {
+    const id = String(req.params['id'] ?? '');
+    const session = sessionManager.get(id);
+    if (!session) {
+      res.status(404).json({ error: 'not-found' });
+      return;
+    }
+    /* Don't await — the abort chain can take up to sigkillAfterMs and
+     * the caller doesn't need to block. The status frame is emitted
+     * over the live SSE stream by the manager. */
+    sessionManager.abort(id).catch(() => undefined);
+    res.status(204).end();
+  });
+}
+
+function toSummary(meta: ChatSession): { id: string; header: RunHeader } {
+  return {
+    id: meta.id,
+    header: {
+      role: meta.role,
+      mode: meta.mode,
+      cwd: meta.cwd,
+      status: meta.status,
+      startedAt: meta.startedAt,
+      ...(meta.endedAt !== undefined ? { endedAt: meta.endedAt } : {}),
+      ...(meta.durationMs !== undefined ? { durationMs: meta.durationMs } : {}),
+      ...(meta.costUsd !== undefined ? { costUsd: meta.costUsd } : {}),
+      ...(meta.tokensIn !== undefined ? { tokensIn: meta.tokensIn } : {}),
+      ...(meta.tokensOut !== undefined ? { tokensOut: meta.tokensOut } : {}),
+    },
+  };
+}
+
+function assemblePrompt(blocks: readonly PlacedBlock[], tail: string): string {
+  const parts = blocks.map((b) => b.body.trim()).filter((s) => s.length > 0);
+  if (tail.trim().length > 0) parts.push(tail.trim());
+  return parts.join('\n\n');
+}
+
+function parseMode(value: unknown): PermissionMode {
+  if (
+    value === 'default' ||
+    value === 'acceptEdits' ||
+    value === 'plan' ||
+    value === 'bypassPermissions'
+  ) {
+    return value;
+  }
+  return 'plan';
+}
+
+function parseStringArray(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((v): v is string => typeof v === 'string');
+}
+
+/* ── Mock handlers ──────────────────────────────────────────────── */
+
+function installMockHandlers(router: Router, options: ChatRouterOptions): void {
+  const tickMs = Math.max(0, options.streamTickMs ?? 50);
+  const sessions = new Map<string, MockSessionState>();
+
   router.post(
     '/sessions',
     jsonOnly,
@@ -215,7 +477,6 @@ export function chatRouter(options: ChatRouterOptions): Router {
     },
   );
 
-  /* ── GET /api/chat/sessions ──────────────────────────────────── */
   router.get('/sessions', (_req, res) => {
     const list = Array.from(sessions.values()).map((s) => ({
       id: s.meta.id,
@@ -235,7 +496,6 @@ export function chatRouter(options: ChatRouterOptions): Router {
     res.json(list);
   });
 
-  /* ── GET /api/chat/sessions/:id/stream ───────────────────────── */
   router.get('/sessions/:id/stream', async (req, res) => {
     const id = String(req.params['id'] ?? '');
     const session = sessions.get(id);
@@ -245,9 +505,6 @@ export function chatRouter(options: ChatRouterOptions): Router {
     }
 
     openSse(res);
-
-    /* Replay history first so a late-attaching EventSource doesn't drop
-     * the leading frames. */
     for (const ev of session.history) writeSseEvent(res, ev);
 
     const onFrame = (ev: SseEvent): void => writeSseEvent(res, ev);
@@ -262,15 +519,11 @@ export function chatRouter(options: ChatRouterOptions): Router {
       session.emitter.off('end', onEnd);
     });
 
-    /* If this is a fresh session, start replaying the fixture. */
     if (!session.done && session.history.length === 0) {
-      runMockStream(session, tickMs).catch(() => {
-        /* swallow: client disconnect is not an error */
-      });
+      runMockStream(session, tickMs).catch(() => undefined);
     }
   });
 
-  /* ── GET /api/chat/sessions/:id/log ──────────────────────────── */
   router.get('/sessions/:id/log', async (req, res) => {
     const id = String(req.params['id'] ?? '');
     const session = sessions.get(id);
@@ -283,7 +536,6 @@ export function chatRouter(options: ChatRouterOptions): Router {
     res.end();
   });
 
-  /* ── POST /api/chat/sessions/:id/answer ──────────────────────── */
   router.post(
     '/sessions/:id/answer',
     jsonOnly,
@@ -301,14 +553,10 @@ export function chatRouter(options: ChatRouterOptions): Router {
         res.status(400).json({ error: 'bad-body' });
         return;
       }
-      /* Mock: just acknowledge. Phase 6 wires this to the grove-ask
-       * MCP bridge which forwards the answer back to the live claude
-       * process. */
       res.status(204).end();
     },
   );
 
-  /* ── POST /api/chat/sessions/:id/abort ───────────────────────── */
   router.post('/sessions/:id/abort', (req, res) => {
     const id = String(req.params['id'] ?? '');
     const session = sessions.get(id);
@@ -330,20 +578,10 @@ export function chatRouter(options: ChatRouterOptions): Router {
     }
     res.status(204).end();
   });
-
-  /* ── GET /api/chat/cwds ──────────────────────────────────────── */
-  router.get('/cwds', (_req, res) => {
-    const cwds = options.cwdAllowlist?.roots ?? [];
-    res.json({ cwds, default: options.defaultCwd ?? cwds[0] ?? '' });
-  });
-
-  return router;
 }
 
-/* ── Mock streaming engine ──────────────────────────────────────── */
-
 async function runMockStream(
-  session: SessionState,
+  session: MockSessionState,
   tickMs: number,
 ): Promise<void> {
   const frames = await loadFixtureFrames();
@@ -362,8 +600,12 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function nextMockId(sessions: Map<string, SessionState>): string {
+function nextMockId(sessions: Map<string, MockSessionState>): string {
   let n = sessions.size + 1;
   while (sessions.has(`mock-${n}`)) n++;
   return `mock-${n}`;
 }
+
+/* Re-export so module consumers don't need to import jsonl-log just
+ * for the LogFrame type when calling readLog directly. */
+export type { LogFrame };

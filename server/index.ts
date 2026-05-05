@@ -6,6 +6,8 @@ import { openRouter } from './open.js';
 import { capabilitiesRouter } from './capabilities.js';
 import { chatRouter } from './chat/chat-router.js';
 import { createCwdAllowlist } from './chat/cwd-allowlist.js';
+import { createJsonlLog } from './chat/jsonl-log.js';
+import { SessionManager } from './chat/session-manager.js';
 import { CONTENT_URL_PREFIX } from '../shared/content-url.js';
 import type { DisabledSecuritySet } from './security-options.js';
 
@@ -31,6 +33,13 @@ export interface CreateAppOptions {
   chatRoots?: readonly string[];
   /** Pre-selected cwd for the UI; must be inside a chatRoot. */
   chatDefaultCwd?: string;
+  /**
+   * Path to the `--mcp-config` JSON forwarded to claude. Phase 6
+   * generates this per session; for now an operator-supplied
+   * placeholder lets the spawn surface wire end to end. Tests pass
+   * a temp path.
+   */
+  chatMcpConfigPath?: string;
 }
 
 export function createApp(
@@ -72,12 +81,17 @@ export function createApp(
   const chatAllowlist = options.allowChat
     ? createCwdAllowlist(options.chatRoots ?? [])
     : undefined;
+  const chatSessionManager = options.allowChat ? new SessionManager() : undefined;
+  const chatJsonlLog = options.allowChat ? createJsonlLog() : undefined;
   app.use(
     '/api/chat',
     chatRouter({
       allowChat: options.allowChat ?? false,
       cwdAllowlist: chatAllowlist,
       defaultCwd: options.chatDefaultCwd,
+      sessionManager: chatSessionManager,
+      jsonlLog: chatJsonlLog,
+      mcpConfigPath: options.chatMcpConfigPath,
     }),
   );
 
