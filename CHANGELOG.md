@@ -39,6 +39,16 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Chat-surface mock-data preview lands at `/chat` and
+  `/chat/:sessionId` as a visual scaffold backed entirely by mock
+  data — no backend wiring, no SSE, no `claude` spawn yet. Exists
+  so the look-and-feel of the prompt builder, run / event log,
+  and live question modal can be eyeballed against
+  `design-prompting.md` before the backend lands. Demo routes
+  (`/chat/replay-1`, `/chat/live-1`, `/chat/replay-3`,
+  `/chat/replay-4`) exercise every event kind and terminal state.
+  Top bar carries a "mock-data preview" tag so a viewer is never
+  confused about what they're looking at.
 - Command palette (`Cmd+K` / `Ctrl+K`) lists every keyboard-driven
   action with a fuzzy substring filter. Arrow keys navigate, Enter
   runs, Esc closes. Backed by a central command registry so future
