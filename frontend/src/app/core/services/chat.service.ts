@@ -1,43 +1,31 @@
 /**
  * Chat service — the seam between the Angular components and the
- * future `/api/chat/*` HTTP + SSE backend.
+ * `/api/chat/*` HTTP + SSE backend.
  *
- * v1 implementation reads from `mock-data.ts` and pretends to be HTTP
- * + EventSource. Streaming routes release events on a small interval so
- * the streaming caret has something to render against. The Observable
- * surface intentionally matches the eventual shape of the real service:
- * Phase 4 swaps the mocks for `HttpClient` / `EventSource` without
- * touching component code.
+ * The `streamSession` / `replaySession` Observables emit a fresh
+ * `ReducerState` after every incoming frame. State is folded by
+ * `chat-stream.reducer.ts`, so consumers see the cooked
+ * `RenderEvent[]` plus partial header — no stream-JSON ever escapes
+ * this module.
+ *
+ * EventSource creation goes through an injectable factory so Karma
+ * specs can stub the SSE wire without standing up a real server.
  */
-import { Injectable, signal } from '@angular/core';
-import {
-  Observable,
-  concat,
-  defer,
-  delay,
-  from,
-  of,
-  shareReplay,
-  take,
-} from 'rxjs';
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { Observable, of } from 'rxjs';
 import type {
   ChatSessionSummary,
   PromptSpec,
   QuestionAnswer,
-  QuestionEvent,
-  RenderEvent,
 } from '@shared/types/chat';
 
 import {
-  MOCK_CWDS,
-  MOCK_DEFAULT_CWD,
-  MOCK_LIVE_EVENTS,
-  MOCK_PENDING_QUESTION,
-  MOCK_RECORDED_EVENTS,
-  MOCK_SESSIONS,
-  MOCK_TERMINAL_ABORTED,
-  MOCK_TERMINAL_ERROR,
-} from '../../features/chat/state/mock-data';
+  initialState,
+  reduce,
+  type ReducerState,
+  type StreamFrame,
+} from './chat-stream.reducer';
 
 /* ── Public types ────────────────────────────────────────────────── */
 
@@ -50,133 +38,143 @@ export interface CwdListing {
   default: string;
 }
 
-/* ── Defaults / pacing ───────────────────────────────────────────── */
-
-/**
- * Per-event cadence used by the mock streamer. Real SSE will arrive at
- * its own pace; this exists so the streaming caret has something to
- * render against in the visual demo.
- */
-const STREAM_TICK_MS = 35;
-
-/* ── Internal session state ──────────────────────────────────────── */
-
-interface MockLiveState {
-  sessionId: string;
-  /** Set true on first abort so subsequent reads emit the terminal. */
-  aborted: boolean;
+/** Minimal EventSource shape — kept narrow so tests can supply a stub. */
+export interface EventSourceLike {
+  addEventListener(
+    type: string,
+    listener: (ev: MessageEvent) => void,
+  ): void;
+  close(): void;
+  onmessage: ((ev: MessageEvent) => void) | null;
+  onerror: ((ev: Event) => void) | null;
 }
+
+export type EventSourceFactory = (url: string) => EventSourceLike;
+
+/* ── Service ─────────────────────────────────────────────────────── */
 
 @Injectable({ providedIn: 'root' })
 export class ChatService {
-  /** in-memory state for live mock sessions, keyed by sessionId */
-  private readonly liveById = new Map<string, MockLiveState>();
-  private readonly sessionsSignal = signal<readonly ChatSessionSummary[]>(
-    MOCK_SESSIONS,
-  );
+  private readonly http = inject(HttpClient);
+  private esFactory: EventSourceFactory = (url) =>
+    new EventSource(url) as unknown as EventSourceLike;
 
-  /** Read-only signal mirror of the in-memory session list. */
-  readonly sessions = this.sessionsSignal.asReadonly();
+  /** Test seam — Karma swaps this for a stub factory. */
+  setEventSourceFactory(factory: EventSourceFactory): void {
+    this.esFactory = factory;
+  }
 
   /* ── Lifecycle ─────────────────────────────────────────────────── */
 
-  startSession(_req: PromptSpec): Observable<StartSessionResponse> {
-    const sessionId = this.nextLiveId();
-    this.liveById.set(sessionId, { sessionId, aborted: false });
-    return of({ sessionId }).pipe(delay(0));
+  startSession(req: PromptSpec): Observable<StartSessionResponse> {
+    return this.http.post<StartSessionResponse>(
+      '/api/chat/sessions',
+      this.toStartBody(req),
+    );
   }
 
   abortSession(id: string): Observable<void> {
-    const state = this.liveById.get(id);
-    if (state) state.aborted = true;
-    return of(undefined).pipe(delay(0));
+    return this.http.post<void>(
+      `/api/chat/sessions/${encodeURIComponent(id)}/abort`,
+      null,
+    );
   }
 
   answer(
-    _id: string,
-    _qid: string,
-    _payload: Record<string, QuestionAnswer>,
+    id: string,
+    qid: string,
+    answers: Record<string, QuestionAnswer>,
   ): Observable<void> {
-    return of(undefined).pipe(delay(0));
+    return this.http.post<void>(
+      `/api/chat/sessions/${encodeURIComponent(id)}/answer`,
+      { qid, answers },
+    );
   }
 
   /* ── Lists ─────────────────────────────────────────────────────── */
 
   listSessions(): Observable<readonly ChatSessionSummary[]> {
-    return of(this.sessionsSignal()).pipe(delay(0), shareReplay(1));
+    return this.http.get<readonly ChatSessionSummary[]>(
+      '/api/chat/sessions',
+    );
   }
 
   listCwds(): Observable<CwdListing> {
-    return of({ cwds: MOCK_CWDS, default: MOCK_DEFAULT_CWD }).pipe(delay(0));
+    return this.http.get<CwdListing>('/api/chat/cwds');
   }
 
   /* ── Streaming ─────────────────────────────────────────────────── */
 
-  /**
-   * Live SSE-equivalent for a session. For mocks: streams the prepared
-   * live events with a small delay between each, then the pending
-   * question; if the session was aborted, finishes with a terminal
-   * card.
-   */
-  streamSession(id: string): Observable<RenderEvent> {
-    return defer(() => {
-      const events = this.liveEventsFor(id);
-      return this.pace(events);
-    });
+  streamSession(id: string): Observable<ReducerState> {
+    return this.openSse(`/api/chat/sessions/${encodeURIComponent(id)}/stream`);
   }
 
-  /** Replay finished sessions: emit recorded events at full pace. */
-  replaySession(id: string): Observable<RenderEvent> {
-    return defer(() => {
-      const events = this.replayEventsFor(id);
-      return this.pace(events);
-    });
-  }
-
-  /* ── Mock event picking ────────────────────────────────────────── */
-
-  private liveEventsFor(id: string): readonly RenderEvent[] {
-    const state = this.liveById.get(id);
-    const base: readonly RenderEvent[] = MOCK_LIVE_EVENTS;
-    if (state?.aborted) {
-      return [...base, MOCK_TERMINAL_ABORTED];
-    }
-    /* Pending question at the tail when the live stream is unanswered. */
-    return [...base, MOCK_PENDING_QUESTION as QuestionEvent];
-  }
-
-  private replayEventsFor(id: string): readonly RenderEvent[] {
-    if (id === 'replay-3') {
-      return [...MOCK_RECORDED_EVENTS.slice(0, 3), MOCK_TERMINAL_ABORTED];
-    }
-    if (id === 'replay-4') {
-      return [MOCK_TERMINAL_ERROR];
-    }
-    return MOCK_RECORDED_EVENTS;
-  }
-
-  private pace(events: readonly RenderEvent[]): Observable<RenderEvent> {
-    if (events.length === 0) return from([]);
-    /* Emit the head immediately, then space the tail by STREAM_TICK_MS
-     * each. concat waits for each leg to complete before subscribing
-     * to the next, so the cadence is observable. */
-    const [head, ...tail] = events;
-    const headed = of(head);
-    const paced = tail.map((ev) =>
-      of(ev).pipe(delay(STREAM_TICK_MS), take(1)),
-    );
-    return concat(headed, ...paced);
+  replaySession(id: string): Observable<ReducerState> {
+    return this.openSse(`/api/chat/sessions/${encodeURIComponent(id)}/log`);
   }
 
   /* ── Helpers ───────────────────────────────────────────────────── */
 
-  private nextLiveId(): string {
-    /* Stable enough for tests: count + a fixed prefix. The "live-1"
-     * id is what the visual demo route already understands, so use
-     * that for the first one. */
-    if (!this.liveById.has('live-1')) return 'live-1';
-    let i = 2;
-    while (this.liveById.has(`live-${i}`)) i++;
-    return `live-${i}`;
+  private openSse(url: string): Observable<ReducerState> {
+    return new Observable<ReducerState>((subscriber) => {
+      const es = this.esFactory(url);
+      let state: ReducerState = initialState;
+
+      const onFrame = (frame: StreamFrame): void => {
+        state = reduce(state, frame);
+        subscriber.next(state);
+      };
+
+      const messageListener = (ev: MessageEvent): void => {
+        try {
+          const frame = JSON.parse(ev.data) as StreamFrame;
+          onFrame(frame);
+        } catch {
+          /* Malformed frame — drop. The wire format is server-controlled
+           * and a parse failure means the surface is broken; surfacing
+           * a UI error here would be noisier than ignoring. */
+        }
+      };
+
+      const namedListener = (type: 'status' | 'question') => (ev: MessageEvent) => {
+        try {
+          const data = JSON.parse(ev.data) as Record<string, unknown>;
+          onFrame({ type, ...(data as object) } as StreamFrame);
+        } catch {
+          /* see messageListener */
+        }
+      };
+
+      es.onmessage = messageListener;
+      es.addEventListener('status', namedListener('status'));
+      es.addEventListener('question', namedListener('question'));
+      es.onerror = (): void => {
+        /* EventSource auto-reconnects; we do not propagate transient
+         * errors. If the run actually failed, the server will have sent
+         * a status frame already. */
+      };
+
+      return () => es.close();
+    });
+  }
+
+  private toStartBody(req: PromptSpec): Record<string, unknown> {
+    return {
+      role: req.role,
+      mode: req.mode,
+      cwd: req.cwd,
+      allowedTools: req.allowedTools,
+      blocks: req.blocks,
+      body: req.body,
+    };
   }
 }
+
+/* Re-export for consumers that want to consume reducer state directly
+ * without reaching across into the reducer module. */
+export type { ReducerState } from './chat-stream.reducer';
+export { initialState } from './chat-stream.reducer';
+
+/* Provide a single-element observable for tests / SSR — not used in
+ * production code paths. */
+export const EMPTY_REDUCER_STATE$ = of(initialState);

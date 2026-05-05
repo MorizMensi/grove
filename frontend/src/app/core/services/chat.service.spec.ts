@@ -1,146 +1,198 @@
 import { TestBed } from '@angular/core/testing';
-import { fakeAsync, tick } from '@angular/core/testing';
-import { toArray } from 'rxjs';
-
-import { ChatService } from './chat.service';
+import { provideHttpClient } from '@angular/common/http';
 import {
-  MOCK_DEFAULT_CWD,
-  MOCK_LIVE_EVENTS,
-  MOCK_RECORDED_EVENTS,
-  MOCK_SESSIONS,
-} from '../../features/chat/state/mock-data';
-import type { RenderEvent } from '@shared/types/chat';
+  HttpTestingController,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 
-/** Drain an Observable into an array under fakeAsync, advancing time
- * past every delayed emission. The final flush goes high enough that
- * 200+ paced ticks fit comfortably. */
-function collect<T>(source$: import('rxjs').Observable<T>): T[] {
-  const collected: T[] = [];
-  source$.pipe(toArray()).subscribe((arr) => collected.push(...arr));
-  tick(60_000);
-  return collected;
+import { ChatService, type EventSourceLike } from './chat.service';
+import type { ReducerState } from './chat-stream.reducer';
+import type { ChatSessionSummary } from '@shared/types/chat';
+
+/* ── Stub EventSource ────────────────────────────────────────────── */
+
+class FakeEventSource implements EventSourceLike {
+  onmessage: ((ev: MessageEvent) => void) | null = null;
+  onerror: ((ev: Event) => void) | null = null;
+  readonly listeners: Record<string, Array<(ev: MessageEvent) => void>> = {};
+  closed = false;
+
+  constructor(public readonly url: string) {}
+
+  addEventListener(type: string, listener: (ev: MessageEvent) => void): void {
+    (this.listeners[type] ??= []).push(listener);
+  }
+
+  close(): void {
+    this.closed = true;
+  }
+
+  /** Test helper: simulate a default 'message' event. */
+  push(data: unknown): void {
+    this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(data) }));
+  }
+
+  /** Test helper: simulate a named event. */
+  pushNamed(type: string, data: unknown): void {
+    const listeners = this.listeners[type] ?? [];
+    const ev = new MessageEvent(type, { data: JSON.stringify(data) });
+    for (const l of listeners) l(ev);
+  }
 }
 
 describe('ChatService', () => {
   let service: ChatService;
+  let httpMock: HttpTestingController;
+  let lastEs: FakeEventSource | null = null;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
     service = TestBed.inject(ChatService);
+    httpMock = TestBed.inject(HttpTestingController);
+    lastEs = null;
+    service.setEventSourceFactory((url) => {
+      lastEs = new FakeEventSource(url);
+      return lastEs;
+    });
   });
 
-  describe('listSessions', () => {
-    it('emits the mock session summaries', fakeAsync(() => {
-      let received: readonly unknown[] = [];
-      service.listSessions().subscribe((s) => (received = s));
-      tick(0);
-      expect(received).toEqual(MOCK_SESSIONS);
-    }));
+  afterEach(() => httpMock.verify());
+
+  /* ── HTTP routes ───────────────────────────────────────────────── */
+
+  it('listSessions hits GET /api/chat/sessions', () => {
+    const received: ChatSessionSummary[] = [];
+    service.listSessions().subscribe((s) => received.push(...s));
+    const req = httpMock.expectOne('/api/chat/sessions');
+    expect(req.request.method).toBe('GET');
+    req.flush([]);
+    expect(received).toEqual([]);
   });
 
-  describe('listCwds', () => {
-    it('emits the mock cwd list with a default', fakeAsync(() => {
-      let listing: { cwds: readonly string[]; default: string } | null = null;
-      service.listCwds().subscribe((l) => (listing = l));
-      tick(0);
-      expect(listing!.default).toBe(MOCK_DEFAULT_CWD);
-      expect(listing!.cwds.length).toBeGreaterThan(0);
-    }));
+  it('listCwds hits GET /api/chat/cwds', () => {
+    const captured: Array<{ cwds: readonly string[]; default: string }> = [];
+    service.listCwds().subscribe((l) => captured.push(l));
+    const req = httpMock.expectOne('/api/chat/cwds');
+    req.flush({ cwds: ['/a'], default: '/a' });
+    expect(captured.length).toBe(1);
+    expect(captured[0].cwds).toEqual(['/a']);
+    expect(captured[0].default).toBe('/a');
   });
 
-  describe('startSession', () => {
-    it('yields a fresh sessionId for the first call', fakeAsync(() => {
-      let id = '';
-      service.startSession({ role: 'plan', blocks: [] }).subscribe(
-        (r) => (id = r.sessionId),
-      );
-      tick(0);
-      expect(id).toBe('live-1');
-    }));
-
-    it('yields incrementally numbered ids on subsequent calls', fakeAsync(() => {
-      const ids: string[] = [];
-      service.startSession({ role: 'plan', blocks: [] }).subscribe((r) => ids.push(r.sessionId));
-      tick(0);
-      service.startSession({ role: 'plan', blocks: [] }).subscribe((r) => ids.push(r.sessionId));
-      tick(0);
-      expect(ids).toEqual(['live-1', 'live-2']);
-    }));
+  it('startSession POSTs and returns the new sessionId', () => {
+    let id = '';
+    service.startSession({ role: 'plan', blocks: [] }).subscribe(
+      (r) => (id = r.sessionId),
+    );
+    const req = httpMock.expectOne('/api/chat/sessions');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body.role).toBe('plan');
+    req.flush({ sessionId: 'mock-7' });
+    expect(id).toBe('mock-7');
   });
 
-  describe('streamSession', () => {
-    it('streams the live events plus a pending question', fakeAsync(() => {
-      service.startSession({ role: 'plan', blocks: [] }).subscribe();
-      tick(0);
-      const events = collect<RenderEvent>(service.streamSession('live-1'));
-      expect(events.length).toBe(MOCK_LIVE_EVENTS.length + 1);
-      const last = events[events.length - 1];
-      expect(last.kind).toBe('question');
-      if (last.kind === 'question') expect(last.resolved).toBeFalse();
-    }));
-
-    it('appends a terminal aborted event when the session was aborted before subscribing', fakeAsync(() => {
-      service.startSession({ role: 'plan', blocks: [] }).subscribe();
-      tick(0);
-      service.abortSession('live-1').subscribe();
-      tick(0);
-      const events = collect<RenderEvent>(service.streamSession('live-1'));
-      const last = events[events.length - 1];
-      expect(last.kind).toBe('terminal');
-      if (last.kind === 'terminal') expect(last.status).toBe('aborted');
-    }));
-
-    it('emits events in declared order', fakeAsync(() => {
-      service.startSession({ role: 'plan', blocks: [] }).subscribe();
-      tick(0);
-      const events = collect<RenderEvent>(service.streamSession('live-1'));
-      const liveSlice = events.slice(0, MOCK_LIVE_EVENTS.length);
-      expect(liveSlice).toEqual([...MOCK_LIVE_EVENTS]);
-    }));
+  it('abortSession POSTs to /abort', () => {
+    service.abortSession('mock-7').subscribe();
+    const req = httpMock.expectOne('/api/chat/sessions/mock-7/abort');
+    expect(req.request.method).toBe('POST');
+    req.flush(null);
   });
 
-  describe('replaySession', () => {
-    it('emits the recorded run for a generic id', fakeAsync(() => {
-      const events = collect<RenderEvent>(service.replaySession('replay-1'));
-      expect(events).toEqual([...MOCK_RECORDED_EVENTS]);
-    }));
-
-    it('truncates and appends an aborted terminal for replay-3', fakeAsync(() => {
-      const events = collect<RenderEvent>(service.replaySession('replay-3'));
-      expect(events.length).toBe(4);
-      const last = events[events.length - 1];
-      expect(last.kind).toBe('terminal');
-      if (last.kind === 'terminal') expect(last.status).toBe('aborted');
-    }));
-
-    it('emits a single error terminal for replay-4', fakeAsync(() => {
-      const events = collect<RenderEvent>(service.replaySession('replay-4'));
-      expect(events.length).toBe(1);
-      const ev = events[0];
-      expect(ev.kind).toBe('terminal');
-      if (ev.kind === 'terminal') expect(ev.status).toBe('error');
-    }));
+  it('answer POSTs qid + answers shape', () => {
+    service
+      .answer('mock-7', 'q-1', { 'go?': { selected: ['yes'] } })
+      .subscribe();
+    const req = httpMock.expectOne('/api/chat/sessions/mock-7/answer');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body.qid).toBe('q-1');
+    expect(req.request.body.answers['go?'].selected).toEqual(['yes']);
+    req.flush(null);
   });
 
-  describe('answer', () => {
-    it('completes without error', fakeAsync(() => {
-      let completed = false;
-      service
-        .answer('live-1', 'q-1', { foo: { selected: ['bar'] } })
-        .subscribe({ complete: () => (completed = true) });
-      tick(0);
-      expect(completed).toBeTrue();
-    }));
+  /* ── Stream / replay via EventSource ───────────────────────────── */
+
+  it('streamSession opens an SSE on /stream', () => {
+    service.streamSession('s-1').subscribe();
+    expect(lastEs).not.toBeNull();
+    expect(lastEs!.url).toBe('/api/chat/sessions/s-1/stream');
   });
 
-  describe('abortSession', () => {
-    it('completes without error even when the id is unknown', fakeAsync(() => {
-      let completed = false;
-      service
-        .abortSession('does-not-exist')
-        .subscribe({ complete: () => (completed = true) });
-      tick(0);
-      expect(completed).toBeTrue();
-    }));
+  it('replaySession opens an SSE on /log', () => {
+    service.replaySession('s-1').subscribe();
+    expect(lastEs!.url).toBe('/api/chat/sessions/s-1/log');
+  });
+
+  it('feeds default-event frames through the reducer', () => {
+    let state: ReducerState | null = null;
+    service.streamSession('s-1').subscribe((s) => (state = s));
+
+    lastEs!.push({
+      type: 'system',
+      subtype: 'init',
+      cwd: '/work',
+      permissionMode: 'plan',
+    });
+    expect(state!.header.cwd).toBe('/work');
+
+    lastEs!.push({
+      type: 'assistant',
+      message: { id: 'asst-1', content: [{ type: 'text', text: 'hi' }] },
+    });
+    expect(state!.events.length).toBe(1);
+    const ev = state!.events[0];
+    expect(ev.kind).toBe('text');
+  });
+
+  it('folds named status frames into terminal events', () => {
+    let state: ReducerState | null = null;
+    service.streamSession('s-1').subscribe((s) => (state = s));
+    lastEs!.pushNamed('status', { state: 'aborted', message: 'user pressed stop' });
+    const last = state!.events[state!.events.length - 1];
+    expect(last.kind).toBe('terminal');
+    if (last.kind === 'terminal') {
+      expect(last.status).toBe('aborted');
+      expect(last.message).toBe('user pressed stop');
+    }
+  });
+
+  it('folds named question frames', () => {
+    let state: ReducerState | null = null;
+    service.streamSession('s-1').subscribe((s) => (state = s));
+    lastEs!.pushNamed('question', {
+      id: 'q-1',
+      payload: [
+        {
+          question: 'go?',
+          header: 'go',
+          multiSelect: false,
+          options: [{ label: 'yes', description: '' }],
+        },
+      ],
+    });
+    const ev = state!.events[0];
+    expect(ev.kind).toBe('question');
+    if (ev.kind === 'question') expect(ev.id).toBe('q-1');
+  });
+
+  it('closes the SSE on unsubscribe', () => {
+    const sub = service.streamSession('s-1').subscribe();
+    expect(lastEs!.closed).toBeFalse();
+    sub.unsubscribe();
+    expect(lastEs!.closed).toBeTrue();
+  });
+
+  it('drops malformed frames without erroring out', () => {
+    let state: ReducerState | null = null;
+    let errored = false;
+    service.streamSession('s-1').subscribe({
+      next: (s) => (state = s),
+      error: () => (errored = true),
+    });
+    /* Bypass the .push helper to send a non-JSON payload. */
+    lastEs!.onmessage?.(new MessageEvent('message', { data: '<<not-json>>' }));
+    expect(errored).toBeFalse();
+    expect(state).toBeNull(); /* nothing reduced */
   });
 });

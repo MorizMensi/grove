@@ -332,8 +332,12 @@ export class ChatShellComponent {
       id === 'live-1'
         ? this.chatService.streamSession(id)
         : this.chatService.replaySession(id);
+    /* The service emits the cumulative ReducerState after every frame,
+     * with the events array already folded for tool_use_id matching.
+     * The shell mirrors `state.events` 1:1 — no per-event accumulation
+     * here. */
     this.streamSub = stream$.subscribe({
-      next: (ev) => this.events.update((list) => [...list, ev]),
+      next: (state) => this.events.set(state.events),
     });
   }
 
