@@ -65,6 +65,19 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
   `claude` itself is not spawned yet — the SSE handler replays a
   recorded JSONL fixture so the wire format is exercised end to
   end. Real spawn lands in the next phase.
+- Chat backend now spawns real `claude -p` through a session manager.
+  `server/chat/claude-runner.ts` builds the argv (always
+  `--output-format stream-json --verbose`, always
+  `--disallowedTools AskUserQuestion`, `ANTHROPIC_*` env scrubbed);
+  `session-manager.ts` enforces 4-concurrent (overflow → 429),
+  30-minute wall clock (status:timeout + SIGTERM), 50 MB rolling
+  stdout buffer, and the SIGINT → +2 s SIGTERM → +5 s SIGKILL abort
+  chain. `~/.cache/grove-chat/<sid>.jsonl` + `<sid>.meta.json`
+  give every session durable replay so completed sessions survive
+  a server restart. `GET /sessions` merges the in-memory list with
+  the on-disk metas; `GET /log` replays the JSONL cache. The
+  question-answer route is still mocked — wiring through the
+  grove-ask MCP bridge lands in the next phase.
 - Command palette (`Cmd+K` / `Ctrl+K`) lists every keyboard-driven
   action with a fuzzy substring filter. Arrow keys navigate, Enter
   runs, Esc closes. Backed by a central command registry so future
