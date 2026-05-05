@@ -350,6 +350,23 @@ export class SessionManager {
     await Promise.all(live.map((s) => this.abort(s.meta.id)));
   }
 
+  /**
+   * Inject a synthetic frame onto the session's SSE wire as if it had
+   * come from claude's stdout. Used by the grove-ask bridge to relay
+   * question frames so they land in `history` and survive reconnect
+   * via the replay loop in `GET /sessions/:id/stream`.
+   *
+   * Returns false if the session is unknown or already terminal (the
+   * caller should drop the frame; the question is moot once the run
+   * has ended).
+   */
+  injectFrame(id: string, frame: SessionFrame): boolean {
+    const session = this.sessions.get(id);
+    if (!session || session.done) return false;
+    this.emitFrame(session, frame);
+    return true;
+  }
+
   /* ── Internals ─────────────────────────────────────────────── */
 
   private allocateId(): string {

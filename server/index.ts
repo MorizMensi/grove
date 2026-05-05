@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { documentsRouter } from './documents.js';
 import { openRouter } from './open.js';
 import { capabilitiesRouter } from './capabilities.js';
-import { chatRouter } from './chat/chat-router.js';
+import { createAskBridge } from './chat/ask-bridge.js';
+import { chatRouter, type AskBridgeFactory } from './chat/chat-router.js';
 import { createCwdAllowlist } from './chat/cwd-allowlist.js';
 import { createJsonlLog } from './chat/jsonl-log.js';
 import { SessionManager } from './chat/session-manager.js';
@@ -83,6 +84,12 @@ export function createApp(
     : undefined;
   const chatSessionManager = options.allowChat ? new SessionManager() : undefined;
   const chatJsonlLog = options.allowChat ? createJsonlLog() : undefined;
+  /* One unix socket per session at <tmpdir>/grove-ask-<sid>.sock,
+   * mode 0600. The grove-ask MCP child connects to it via the
+   * --mcp-config env var that Phase 6.10 wires into the spawn argv. */
+  const askBridgeFactory: AskBridgeFactory | undefined = options.allowChat
+    ? (sessionId) => createAskBridge({ sessionId })
+    : undefined;
   app.use(
     '/api/chat',
     chatRouter({
@@ -92,6 +99,7 @@ export function createApp(
       sessionManager: chatSessionManager,
       jsonlLog: chatJsonlLog,
       mcpConfigPath: options.chatMcpConfigPath,
+      ...(askBridgeFactory ? { askBridgeFactory } : {}),
     }),
   );
 

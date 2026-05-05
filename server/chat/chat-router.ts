@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { EventEmitter } from 'node:events';
 
+import type { AskBridge } from './ask-bridge.js';
 import { csrfOrigin } from './chat-csrf.js';
 import type { CwdAllowlist } from './cwd-allowlist.js';
 import type { JsonlLog, LogFrame } from './jsonl-log.js';
@@ -76,7 +77,22 @@ export interface ChatRouterOptions {
    * placeholder so the spawn surface is wired end to end.
    */
   mcpConfigPath?: string;
+  /**
+   * Per-session ask-bridge factory. When provided, each newly spawned
+   * session gets its own grove-ask bridge: `bridge.onQuestion` is
+   * forwarded onto the session's SSE wire as `event: question`, and
+   * `POST /answer` calls `bridge.answer(qid, answers)` to push the
+   * user's reply back to the running tool call.
+   *
+   * Tests inject a stub factory; production wires `createAskBridge`.
+   */
+  askBridgeFactory?: AskBridgeFactory;
 }
+
+/** Per-session bridge factory. The router owns the returned bridge:
+ *  it subscribes to questions, forwards answers, and `close()`s the
+ *  bridge once the session reaches a terminal state. */
+export type AskBridgeFactory = (sessionId: string) => Promise<AskBridge>;
 
 /* ── require-chat ───────────────────────────────────────────────── */
 
@@ -223,6 +239,10 @@ interface RealOptions extends ChatRouterOptions {
 
 function installRealHandlers(router: Router, options: RealOptions): void {
   const { sessionManager, jsonlLog } = options;
+  /* One bridge per running session. Populated when the optional
+   * factory is set; `POST /answer` reads from this map, and the
+   * `end` listener attached at spawn time deletes + closes. */
+  const bridges = new Map<string, AskBridge>();
 
   router.post(
     '/sessions',
@@ -294,6 +314,44 @@ function installRealHandlers(router: Router, options: RealOptions): void {
       session.emitter.on('end', () => {
         jsonlLog.writeMeta(session.meta).catch(() => undefined);
       });
+
+      /* If a bridge factory is set, create the per-session bridge
+       * and wire its question stream onto the session's SSE wire.
+       * The bridge is created *after* spawn (rather than before)
+       * because the factory may be sync-fast in tests but async-slow
+       * in production (mkdtemp + listen) — the failure mode of a
+       * bridge that never appears is "questions fail to surface",
+       * not "spawn fails", which is the right tradeoff. */
+      if (options.askBridgeFactory) {
+        const factory = options.askBridgeFactory;
+        const sid = session.id;
+        factory(sid)
+          .then((bridge) => {
+            /* Race: session may have already ended between spawn and
+             * here (e.g. a fast `--prompt` that exits before the
+             * bridge is ready). Drop the bridge in that case. */
+            if (sessionManager.get(sid)?.meta.status !== 'running') {
+              bridge.close().catch(() => undefined);
+              return;
+            }
+            bridges.set(sid, bridge);
+            bridge.onQuestion((qid, payload) => {
+              sessionManager.injectFrame(sid, {
+                event: 'question',
+                data: { qid, payload },
+              });
+            });
+            session.emitter.on('end', () => {
+              bridges.delete(sid);
+              bridge.close().catch(() => undefined);
+            });
+          })
+          .catch(() => {
+            /* Bridge creation failed — the session keeps running but
+             * questions can't be relayed. Surface no synthetic error;
+             * the question modal simply never appears. */
+          });
+      }
 
       res.status(201).json({ sessionId: session.id });
     },
@@ -373,8 +431,23 @@ function installRealHandlers(router: Router, options: RealOptions): void {
         res.status(400).json({ error: 'bad-body' });
         return;
       }
-      /* Phase 6 wires this to the grove-ask MCP bridge. For now the
-       * route just acknowledges so the client side can develop. */
+      const bridge = bridges.get(id);
+      if (!bridge) {
+        /* Bridge was never created (factory absent) or was torn down
+         * after the session ended. Either way, the answer cannot be
+         * delivered — but the session does exist, so 503 distinguishes
+         * "no bridge" from "wrong session id" (404). */
+        res.status(503).json({ error: 'bridge-unavailable' });
+        return;
+      }
+      const delivered = bridge.answer(body.qid, body.answers);
+      if (!delivered) {
+        /* Bridge alive but no MCP child registered — likely the child
+         * died or never connected. Caller can retry; in practice the
+         * session itself should be aborted. */
+        res.status(409).json({ error: 'no-child-connected' });
+        return;
+      }
       res.status(204).end();
     },
   );
