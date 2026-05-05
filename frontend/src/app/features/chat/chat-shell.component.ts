@@ -2,36 +2,29 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   signal,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subscription } from 'rxjs';
 
 import { GroveMarkComponent } from '../../shared/grove-mark/grove-mark.component';
 import { ThemeSwitcherComponent } from '../../shared/theme-switcher/theme-switcher.component';
 import { PromptBuilderComponent } from './prompt-builder/prompt-builder.component';
 import { RunViewComponent } from './run-view/run-view.component';
 import { SessionListComponent } from './session-list/session-list.component';
-import {
-  MOCK_CANVAS,
-  MOCK_CWDS,
-  MOCK_DEFAULT_CWD,
-  MOCK_LIVE_EVENTS,
-  MOCK_PENDING_QUESTION,
-  MOCK_RECORDED_EVENTS,
-  MOCK_SESSIONS,
-  MOCK_TERMINAL_ABORTED,
-  MOCK_TERMINAL_ERROR,
-  MOCK_TERMINAL_TIMEOUT,
-} from './state/mock-data';
+import { ChatService } from '../../core/services/chat.service';
+import { MOCK_CANVAS } from './state/mock-data';
 import type {
+  ChatSessionSummary,
   QuestionEvent,
   RenderEvent,
   RunHeader,
 } from '@shared/types/chat';
 
-type DemoMode = 'live' | 'replay' | 'aborted' | 'timeout' | 'error' | 'empty';
+type DemoMode = 'live' | 'replay' | 'empty';
 
 /**
  * Route shell for /chat. Composes the session rail, prompt builder,
@@ -80,7 +73,7 @@ type DemoMode = 'live' | 'replay' | 'aborted' | 'timeout' | 'error' | 'empty';
       <div class="grid">
         <grove-chat-session-list
           class="rail"
-          [sessions]="sessions"
+          [sessions]="sessions()"
           [activeId]="activeSessionId()"
           (select)="onSelectSession($event)"
           (newRun)="onNewRun()"
@@ -90,8 +83,8 @@ type DemoMode = 'live' | 'replay' | 'aborted' | 'timeout' | 'error' | 'empty';
           <grove-chat-prompt-builder
             [initialCanvas]="initialCanvas"
             [initialRoleId]="'plan'"
-            [cwds]="cwds"
-            [initialCwd]="defaultCwd"
+            [cwds]="cwds()"
+            [initialCwd]="defaultCwd()"
             (run)="onRun()"
           ></grove-chat-prompt-builder>
         </section>
@@ -256,55 +249,35 @@ type DemoMode = 'live' | 'replay' | 'aborted' | 'timeout' | 'error' | 'empty';
 export class ChatShellComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly chatService = inject(ChatService);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly initialCanvas = MOCK_CANVAS;
-  protected readonly cwds = MOCK_CWDS;
-  protected readonly defaultCwd = MOCK_DEFAULT_CWD;
-  protected readonly sessions = MOCK_SESSIONS;
 
+  protected readonly sessions = signal<readonly ChatSessionSummary[]>([]);
+  protected readonly cwds = signal<readonly string[]>([]);
+  protected readonly defaultCwd = signal<string>('');
   protected readonly activeSessionId = signal<string | null>(null);
-
-  constructor() {
-    this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
-      this.activeSessionId.set(params.get('sessionId'));
-    });
-  }
+  protected readonly events = signal<readonly RenderEvent[]>([]);
 
   protected readonly mode = computed<DemoMode>(() => {
     const id = this.activeSessionId();
     if (!id) return 'empty';
     if (id === 'live-1') return 'live';
-    if (id === 'replay-3') return 'aborted';
-    if (id === 'replay-4') return 'error';
-    if (id === 'showcase') return 'replay'; /* showcase reuses replay rendering */
     return 'replay';
   });
 
-  protected readonly replayActive = computed(() => {
-    const m = this.mode();
-    return m !== 'live' && m !== 'empty';
-  });
-
-  protected readonly events = computed<readonly RenderEvent[]>(() => {
-    switch (this.mode()) {
-      case 'live':
-        return MOCK_LIVE_EVENTS;
-      case 'aborted':
-        return [
-          ...MOCK_RECORDED_EVENTS.slice(0, 3),
-          MOCK_TERMINAL_ABORTED,
-        ];
-      case 'error':
-        return [MOCK_TERMINAL_ERROR];
-      case 'empty':
-        return [];
-      default:
-        return MOCK_RECORDED_EVENTS;
-    }
-  });
+  protected readonly replayActive = computed(() => this.mode() === 'replay');
 
   protected readonly liveQuestion = computed<QuestionEvent | null>(() => {
-    return this.mode() === 'live' ? MOCK_PENDING_QUESTION : null;
+    if (this.mode() !== 'live') return null;
+    /* Show the most recent unresolved question, if any. */
+    const list = this.events();
+    for (let i = list.length - 1; i >= 0; i--) {
+      const ev = list[i];
+      if (ev.kind === 'question' && !ev.resolved) return ev;
+    }
+    return null;
   });
 
   protected readonly header = computed<RunHeader | null>(() => {
@@ -320,15 +293,49 @@ export class ChatShellComponent {
         durationMs: 8200,
       };
     }
-    const session = MOCK_SESSIONS.find((s) => s.id === id);
+    const session = this.sessions().find((s) => s.id === id);
     if (id === 'live-1' && session) {
-      return {
-        ...session.header,
-        status: 'running',
-      };
+      return { ...session.header, status: 'running' };
     }
     return session?.header ?? null;
   });
+
+  private streamSub: Subscription | null = null;
+
+  constructor() {
+    this.chatService
+      .listSessions()
+      .pipe(takeUntilDestroyed())
+      .subscribe((s) => this.sessions.set(s));
+
+    this.chatService
+      .listCwds()
+      .pipe(takeUntilDestroyed())
+      .subscribe(({ cwds, default: def }) => {
+        this.cwds.set(cwds);
+        this.defaultCwd.set(def);
+      });
+
+    this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const id = params.get('sessionId');
+      this.activeSessionId.set(id);
+      this.refreshStream(id);
+    });
+  }
+
+  private refreshStream(id: string | null): void {
+    this.streamSub?.unsubscribe();
+    this.streamSub = null;
+    this.events.set([]);
+    if (!id) return;
+    const stream$ =
+      id === 'live-1'
+        ? this.chatService.streamSession(id)
+        : this.chatService.replaySession(id);
+    this.streamSub = stream$.subscribe({
+      next: (ev) => this.events.update((list) => [...list, ev]),
+    });
+  }
 
   protected onSelectSession(id: string): void {
     this.router.navigate(['/chat', id]);
@@ -339,19 +346,42 @@ export class ChatShellComponent {
   }
 
   protected onRun(): void {
-    /* Mock-only: pretend a new session started and jump to live. */
-    this.router.navigate(['/chat', 'live-1']);
+    /* Until the prompt-builder hands the assembled spec back, kick off
+     * a placeholder session so the route advances. Phase 4+ wires the
+     * real PromptSpec through. */
+    this.chatService
+      .startSession({ role: 'plan', blocks: this.initialCanvas })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(({ sessionId }) => this.router.navigate(['/chat', sessionId]));
   }
 
   protected onAbort(): void {
-    /* Mock-only: switch the live demo to its aborted analogue. */
-    this.router.navigate(['/chat', 'replay-3']);
+    const id = this.activeSessionId();
+    if (!id) return;
+    this.chatService
+      .abortSession(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        /* Mock-only fallback: navigate to the aborted analogue so the
+         * visual demo shows a terminal card. The real backend will
+         * push a status frame on its own. */
+        this.router.navigate(['/chat', 'replay-3']);
+      });
   }
 
-  protected onAnswered(_payload: {
+  protected onAnswered(payload: {
     id: string;
     answers: Record<string, { selected: string[]; typed?: string }>;
   }): void {
-    /* Mock-only: do nothing. The modal closes itself. */
+    const id = this.activeSessionId();
+    if (!id) return;
+    const wire: Record<string, { selected: readonly string[]; typedText?: string }> = {};
+    for (const [q, a] of Object.entries(payload.answers)) {
+      wire[q] = { selected: a.selected, typedText: a.typed };
+    }
+    this.chatService
+      .answer(id, payload.id, wire)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe();
   }
 }
