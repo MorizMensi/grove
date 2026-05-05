@@ -72,6 +72,11 @@ function isContext(b: PlacedBlock): boolean {
                 (remove)="remove.emit(block.instanceId)"
                 (moveUp)="moveUp.emit(block.instanceId)"
                 (moveDown)="moveDown.emit(block.instanceId)"
+                (liftRequest)="onLift(block.instanceId)"
+                (dropRequest)="onDrop()"
+                (cancelLift)="onCancelLift()"
+                (nudgeUp)="moveUp.emit(block.instanceId)"
+                (nudgeDown)="moveDown.emit(block.instanceId)"
               ></grove-chat-freeform-block>
             } @else if (isContextBlock(block)) {
               <grove-chat-context-block
@@ -94,6 +99,11 @@ function isContext(b: PlacedBlock): boolean {
                 (remove)="remove.emit(block.instanceId)"
                 (moveUp)="moveUp.emit(block.instanceId)"
                 (moveDown)="moveDown.emit(block.instanceId)"
+                (liftRequest)="onLift(block.instanceId)"
+                (dropRequest)="onDrop()"
+                (cancelLift)="onCancelLift()"
+                (nudgeUp)="moveUp.emit(block.instanceId)"
+                (nudgeDown)="moveDown.emit(block.instanceId)"
               ></grove-chat-block-chip>
             }
           </div>
@@ -170,6 +180,19 @@ export class PromptCanvasComponent {
 
   protected readonly dragOverIndex = signal<number | null>(null);
   protected readonly dragHovered = computed(() => this.dragOverIndex() !== null);
+  protected readonly liftedInstanceId = signal<string | null>(null);
+
+  protected onLift(instanceId: string): void {
+    this.liftedInstanceId.set(instanceId);
+  }
+
+  protected onDrop(): void {
+    this.liftedInstanceId.set(null);
+  }
+
+  protected onCancelLift(): void {
+    this.liftedInstanceId.set(null);
+  }
 
   protected isFreeformBlock(b: PlacedBlock): boolean {
     return isFreeform(b);
