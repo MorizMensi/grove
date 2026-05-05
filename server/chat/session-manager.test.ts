@@ -56,9 +56,13 @@ class FakeChild extends EventEmitter implements ChildProcessLike {
     if (this.exited) return false;
     const sig = (typeof signal === 'string' ? signal : 'SIGTERM') as NodeJS.Signals;
     this.signals.push(sig);
-    /* SIGKILL always wins. Ignored signals are recorded but don't kill. */
-    if (sig !== 'SIGKILL' && this.ignore.has(sig)) return true;
+    /* Mirror Node's real ChildProcess: `killed` flips to true on any
+     * successful signal delivery — even an ignored one. The manager
+     * must NOT use that flag to decide whether to escalate. */
     this.killed = true;
+    /* SIGKILL always wins. Ignored signals are recorded but don't
+     * actually exit the process. */
+    if (sig !== 'SIGKILL' && this.ignore.has(sig)) return true;
     const fire = (): void => {
       if (this.exited) return;
       this.exited = true;

@@ -287,16 +287,19 @@ export class SessionManager {
      * child is force-killed at +sigkillAfterMs after SIGTERM. The
      * synthetic status:timeout frame is emitted by the exit handler
      * once meta.status has been flipped — keeps "exactly one terminal
-     * frame per session" as the wire contract. */
+     * frame per session" as the wire contract.
+     *
+     * `session.done` (set by the exit handler) gates escalation, not
+     * `child.killed`: Node flips `killed=true` on any signal delivery
+     * regardless of whether the child actually exited, so an ignored
+     * SIGTERM would otherwise prevent SIGKILL from firing. */
     session.wallTimer = setTimeout(() => {
       session.wallTimer = null;
       if (session.done) return;
       session.meta.status = 'timeout';
       safeKill(session.child, 'SIGTERM');
       const killAt = setTimeout(() => {
-        if (!session.done && !session.child.killed) {
-          safeKill(session.child, 'SIGKILL');
-        }
+        if (!session.done) safeKill(session.child, 'SIGKILL');
       }, this.opts.sigkillAfterMs);
       session.abortTimers.push(killAt);
     }, this.opts.wallClockMs);
@@ -322,18 +325,18 @@ export class SessionManager {
     /* SIGINT now. */
     safeKill(session.child, 'SIGINT');
 
-    /* SIGTERM at +sigtermAfterMs. */
+    /* SIGTERM at +sigtermAfterMs. Escalation is gated on
+     * `session.done` (set by the exit handler), not `child.killed`:
+     * Node flips `killed=true` on any signal delivery regardless of
+     * whether the child actually exited, so a SIGINT-ignoring child
+     * would otherwise short-circuit the rest of the chain. */
     const termAt = setTimeout(() => {
-      if (!session.done && !session.child.killed) {
-        safeKill(session.child, 'SIGTERM');
-      }
+      if (!session.done) safeKill(session.child, 'SIGTERM');
     }, this.opts.sigtermAfterMs);
 
     /* SIGKILL at +sigkillAfterMs (relative to abort start). */
     const killAt = setTimeout(() => {
-      if (!session.done && !session.child.killed) {
-        safeKill(session.child, 'SIGKILL');
-      }
+      if (!session.done) safeKill(session.child, 'SIGKILL');
     }, this.opts.sigkillAfterMs);
 
     session.abortTimers.push(termAt, killAt);

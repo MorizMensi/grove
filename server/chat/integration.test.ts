@@ -1,0 +1,439 @@
+/**
+ * End-to-end test: HTTP route → SessionManager → spawned fake claude
+ * → stdout JSONL → SSE → JSONL cache → log replay. The whole Phase 5
+ * stack lives here, exercised against a node-based fake claude script
+ * so the suite has zero dependency on a real claude install.
+ *
+ * Mounts `chatRouter` on a real Express app listening on a random
+ * port; uses `fetch()` to drive POST /sessions / GET /stream /
+ * POST /abort / GET /log and asserts on the wire.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import express from 'express';
+import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { dirname } from 'node:path';
+
+import { chatRouter } from './chat-router.js';
+import { createCwdAllowlist } from './cwd-allowlist.js';
+import { createJsonlLog, type JsonlLog } from './jsonl-log.js';
+import { SessionManager } from './session-manager.js';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const FAKE_CLAUDE = resolve(__dirname, '__test__', 'fakes', 'fake-claude.mjs');
+
+interface Harness {
+  url: string;
+  origin: string;
+  cwd: string;
+  jsonlDir: string;
+  jsonlLog: JsonlLog;
+  manager: SessionManager;
+  close: () => Promise<void>;
+}
+
+interface SpinOptions {
+  fakeMode?: 'quick' | 'slow' | 'ignore-sigint' | 'fail';
+  sigtermAfterMs?: number;
+  sigkillAfterMs?: number;
+}
+
+async function spin(options: SpinOptions = {}): Promise<Harness> {
+  const cwd = await realpath(await mkdtemp(join(tmpdir(), 'grove-chat-cwd-')));
+  const jsonlDir = await mkdtemp(join(tmpdir(), 'grove-chat-log-'));
+  const cwdAllowlist = createCwdAllowlist([cwd]);
+
+  /* A throwaway mcp-config; fake-claude ignores it. */
+  const mcpConfigPath = join(jsonlDir, 'mcp.json');
+
+  const env = {
+    ...process.env,
+    FAKE_CLAUDE_MODE: options.fakeMode ?? 'quick',
+  };
+
+  const sessionManager = new SessionManager({
+    command: FAKE_CLAUDE,
+    parentEnv: env,
+    sigtermAfterMs: options.sigtermAfterMs ?? 60,
+    sigkillAfterMs: options.sigkillAfterMs ?? 200,
+  });
+  const jsonlLog = createJsonlLog({ dir: jsonlDir });
+
+  const app = express();
+  app.use(
+    '/api/chat',
+    chatRouter({
+      allowChat: true,
+      cwdAllowlist,
+      defaultCwd: cwd,
+      sessionManager,
+      jsonlLog,
+      mcpConfigPath,
+    }),
+  );
+
+  const server: Server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const port = (server.address() as AddressInfo).port;
+  const origin = `http://127.0.0.1:${port}`;
+
+  return {
+    url: origin,
+    origin,
+    cwd,
+    jsonlDir,
+    jsonlLog,
+    manager: sessionManager,
+    close: async () => {
+      await sessionManager.shutdown();
+      await new Promise<void>((resolve, reject) =>
+        server.close((err) => (err ? reject(err) : resolve())),
+      );
+      /* maxRetries handles the race between an in-flight append() and
+       * the rmdir at the end of the recursive rm. fire-and-forget
+       * appends are by-design (a slow write must not stall live SSE)
+       * so the test cleanup absorbs the tail. */
+      const opts = { recursive: true, force: true, maxRetries: 10, retryDelay: 30 };
+      await rm(jsonlDir, opts);
+      await rm(cwd, opts);
+    },
+  };
+}
+
+interface SseFrame {
+  event?: string;
+  data: unknown;
+}
+
+/** Parse SSE chunks into frames. Stops when the response stream
+ * ends or `until(frames)` returns true. */
+async function readSse(
+  url: string,
+  origin: string,
+  until: (frames: readonly SseFrame[]) => boolean = () => false,
+): Promise<SseFrame[]> {
+  const res = await fetch(url, { headers: { origin } });
+  assert.equal(res.status, 200);
+  const body = res.body;
+  if (!body) throw new Error('no body');
+  const reader = body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  const frames: SseFrame[] = [];
+  let buf = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    if (value) buf += decoder.decode(value, { stream: true });
+    let idx: number;
+    while ((idx = buf.indexOf('\n\n')) !== -1) {
+      const block = buf.slice(0, idx);
+      buf = buf.slice(idx + 2);
+      const frame = parseSseBlock(block);
+      if (frame) frames.push(frame);
+    }
+    if (until(frames)) {
+      reader.cancel().catch(() => undefined);
+      return frames;
+    }
+    if (done) return frames;
+  }
+}
+
+function parseSseBlock(block: string): SseFrame | null {
+  let event: string | undefined;
+  let data = '';
+  for (const line of block.split('\n')) {
+    if (line.startsWith('event: ')) event = line.slice('event: '.length);
+    else if (line.startsWith('data: ')) data += line.slice('data: '.length);
+  }
+  if (!data) return null;
+  try {
+    return { event, data: JSON.parse(data) };
+  } catch {
+    return null;
+  }
+}
+
+async function postJson(
+  url: string,
+  origin: string,
+  body: unknown,
+): Promise<Response> {
+  return fetch(url, {
+    method: 'POST',
+    headers: {
+      origin,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+/* ── Tests ─────────────────────────────────────────────────────── */
+
+test('end-to-end: spawn → SSE frames → terminal status', async () => {
+  const h = await spin({ fakeMode: 'quick' });
+  try {
+    const startRes = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      allowedTools: ['Read'],
+      blocks: [],
+      body: 'go',
+    });
+    assert.equal(startRes.status, 201);
+    const start = (await startRes.json()) as { sessionId: string };
+    assert.match(start.sessionId, /^s-/);
+
+    const frames = await readSse(
+      `${h.url}/api/chat/sessions/${start.sessionId}/stream`,
+      h.origin,
+    );
+
+    /* fake-claude emits init / assistant / result; manager appends a
+     * synthetic status:done. */
+    const types = frames.map((f) =>
+      f.event ?? (f.data as { type?: string }).type,
+    );
+    assert.ok(types.includes('system'), `types=${types.join(',')}`);
+    assert.ok(types.includes('assistant'));
+    assert.ok(types.includes('result'));
+    assert.ok(types.includes('status'));
+
+    const statusFrame = frames.find((f) => f.event === 'status');
+    assert.ok(statusFrame, 'status frame should exist');
+    assert.equal((statusFrame!.data as { state: string }).state, 'done');
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: abort triggers status:aborted on the live stream', async () => {
+  const h = await spin({ fakeMode: 'slow' });
+  try {
+    const startRes = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      allowedTools: [],
+      blocks: [],
+      body: 'go slowly',
+    });
+    const { sessionId } = (await startRes.json()) as { sessionId: string };
+
+    /* Race: open the SSE stream and call /abort once init has landed. */
+    const sseDone = readSse(
+      `${h.url}/api/chat/sessions/${sessionId}/stream`,
+      h.origin,
+      (frames) => frames.some((f) => f.event === 'status'),
+    );
+
+    /* Give the child a moment to emit `init` so the abort happens
+     * mid-stream rather than racing the spawn. */
+    await new Promise((r) => setTimeout(r, 80));
+    const abortRes = await postJson(
+      `${h.url}/api/chat/sessions/${sessionId}/abort`,
+      h.origin,
+      {},
+    );
+    assert.equal(abortRes.status, 204);
+
+    const frames = await sseDone;
+    const status = frames.find((f) => f.event === 'status');
+    assert.ok(status, 'status frame should land');
+    assert.equal((status!.data as { state: string }).state, 'aborted');
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: GET /log replays the JSONL cache after exit', async () => {
+  const h = await spin({ fakeMode: 'quick' });
+  try {
+    const startRes = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      blocks: [],
+      body: 'go',
+    });
+    const { sessionId } = (await startRes.json()) as { sessionId: string };
+
+    /* Drain the live stream so the session reaches its terminal state
+     * (which is when the last frame is appended to the JSONL log). */
+    await readSse(
+      `${h.url}/api/chat/sessions/${sessionId}/stream`,
+      h.origin,
+      (frames) => frames.some((f) => f.event === 'status'),
+    );
+
+    /* Allow the async append() in the on('frame') handler to flush. */
+    await new Promise((r) => setTimeout(r, 50));
+
+    const logFrames = await readSse(
+      `${h.url}/api/chat/sessions/${sessionId}/log`,
+      h.origin,
+    );
+    /* JSONL cache contains every emitted frame including the
+     * synthetic status. */
+    const types = logFrames.map((f) =>
+      f.event ?? (f.data as { type?: string }).type,
+    );
+    assert.ok(types.includes('system'));
+    assert.ok(types.includes('assistant'));
+    assert.ok(types.includes('result'));
+    assert.ok(types.includes('status'));
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: GET /sessions surfaces the boot-merged meta', async () => {
+  const h = await spin({ fakeMode: 'quick' });
+  try {
+    const startRes = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      blocks: [],
+      body: 'go',
+    });
+    const { sessionId } = (await startRes.json()) as { sessionId: string };
+
+    /* Drain the stream so the session ends. */
+    await readSse(
+      `${h.url}/api/chat/sessions/${sessionId}/stream`,
+      h.origin,
+      (frames) => frames.some((f) => f.event === 'status'),
+    );
+    await new Promise((r) => setTimeout(r, 50));
+
+    const listRes = await fetch(`${h.url}/api/chat/sessions`, {
+      headers: { origin: h.origin },
+    });
+    assert.equal(listRes.status, 200);
+    const list = (await listRes.json()) as { id: string }[];
+    assert.ok(
+      list.some((s) => s.id === sessionId),
+      'session list should include the spawned id',
+    );
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: 5th concurrent spawn returns 429', async () => {
+  const h = await spin({ fakeMode: 'slow' });
+  try {
+    const sessionIds: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const r = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+        role: 'plan',
+        mode: 'plan',
+        cwd: h.cwd,
+        blocks: [],
+        body: 'go',
+      });
+      assert.equal(r.status, 201);
+      const j = (await r.json()) as { sessionId: string };
+      sessionIds.push(j.sessionId);
+    }
+    const overflow = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      blocks: [],
+      body: 'go',
+    });
+    assert.equal(overflow.status, 429);
+    const body = (await overflow.json()) as { error: string };
+    assert.equal(body.error, 'too-many-concurrent');
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: cwd outside allowlist returns 403', async () => {
+  const h = await spin({ fakeMode: 'quick' });
+  try {
+    const r = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: '/etc',
+      blocks: [],
+      body: 'go',
+    });
+    assert.equal(r.status, 403);
+    const body = (await r.json()) as { error: string };
+    assert.equal(body.error, 'cwd-not-allowed');
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: non-zero exit reports status:error', async () => {
+  const h = await spin({ fakeMode: 'fail' });
+  try {
+    const startRes = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      blocks: [],
+      body: 'go',
+    });
+    const { sessionId } = (await startRes.json()) as { sessionId: string };
+    const frames = await readSse(
+      `${h.url}/api/chat/sessions/${sessionId}/stream`,
+      h.origin,
+    );
+    const status = frames.find((f) => f.event === 'status');
+    assert.ok(status);
+    assert.equal((status!.data as { state: string }).state, 'error');
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: SIGINT-ignoring fake claude escalates to SIGTERM', async () => {
+  const h = await spin({
+    fakeMode: 'ignore-sigint',
+    sigtermAfterMs: 50,
+    sigkillAfterMs: 200,
+  });
+  try {
+    const startRes = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      blocks: [],
+      body: 'go',
+    });
+    const { sessionId } = (await startRes.json()) as { sessionId: string };
+
+    /* Wait for at least one frame so the child is alive when we abort. */
+    const sseDone = readSse(
+      `${h.url}/api/chat/sessions/${sessionId}/stream`,
+      h.origin,
+      (frames) => frames.some((f) => f.event === 'status'),
+    );
+    await new Promise((r) => setTimeout(r, 100));
+    await postJson(
+      `${h.url}/api/chat/sessions/${sessionId}/abort`,
+      h.origin,
+      {},
+    );
+
+    const frames = await sseDone;
+    const status = frames.find((f) => f.event === 'status');
+    assert.ok(status, 'status frame should land even when SIGINT is ignored');
+    assert.equal((status!.data as { state: string }).state, 'aborted');
+  } finally {
+    await h.close();
+  }
+});
