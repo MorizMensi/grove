@@ -282,22 +282,20 @@ export class SessionManager {
       resolveExit();
     });
 
-    /* Wall-clock cap. SIGTERM (no SIGINT first) once exceeded. The
-     * 'timeout' status frame is emitted before the signal so the
-     * client sees the cause even if exit lags. */
+    /* Wall-clock cap. SIGTERM (no SIGINT first) once exceeded; SIGKILL
+     * grace follows the same timer the abort path uses so a stuck
+     * child is force-killed at +sigkillAfterMs after SIGTERM. The
+     * synthetic status:timeout frame is emitted by the exit handler
+     * once meta.status has been flipped — keeps "exactly one terminal
+     * frame per session" as the wire contract. */
     session.wallTimer = setTimeout(() => {
       session.wallTimer = null;
       if (session.done) return;
-      this.emitFrame(session, {
-        event: 'status',
-        data: { state: 'timeout' },
-      });
       session.meta.status = 'timeout';
-      session.child.kill('SIGTERM');
-      /* After SIGTERM, give the child the same SIGKILL grace. */
+      safeKill(session.child, 'SIGTERM');
       const killAt = setTimeout(() => {
         if (!session.done && !session.child.killed) {
-          session.child.kill('SIGKILL');
+          safeKill(session.child, 'SIGKILL');
         }
       }, this.opts.sigkillAfterMs);
       session.abortTimers.push(killAt);
