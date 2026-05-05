@@ -10,6 +10,16 @@ const shellCanDeactivate: CanDeactivateFn<DocumentShellComponent> = (component) 
 
 export const routes: Routes = [
   {
+    path: 'chat',
+    loadComponent: () =>
+      import('./features/chat/chat-shell.component').then((m) => m.ChatShellComponent),
+  },
+  {
+    path: 'chat/:sessionId',
+    loadComponent: () =>
+      import('./features/chat/chat-shell.component').then((m) => m.ChatShellComponent),
+  },
+  {
     path: '**',
     loadComponent: () =>
       import('./features/document-shell/document-shell.component').then((m) => m.DocumentShellComponent),
