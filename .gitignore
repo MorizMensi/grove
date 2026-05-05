@@ -11,3 +11,6 @@ coverage/
 *.tgz
 .playwright-mcp/
 CLAUDE.md
+
+# Transient screenshots from chat-surface visual smoke checks.
+/chat-*.png
