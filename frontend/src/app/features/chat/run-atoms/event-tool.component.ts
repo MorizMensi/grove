@@ -20,6 +20,23 @@ const TOOL_ICON: Record<string, string> = {
   WebSearch: '🔎',
 };
 
+/**
+ * Tools that get a snippet card per spec §"Tool card anatomy"
+ * line 1410: "shown only for `Bash`, `Grep`, `Glob`, `WebFetch`,
+ * `WebSearch`, errors". Successful Read/Edit/Write/MultiEdit etc.
+ * stay summary-only — without the gate the reducer's stringified
+ * tool_result content lit up *every* tool card (a successful Read
+ * showed a 12em window of file contents, which the spec calls out
+ * as the wrong default).
+ */
+const SNIPPET_TOOLS: ReadonlySet<string> = new Set([
+  'Bash',
+  'Grep',
+  'Glob',
+  'WebFetch',
+  'WebSearch',
+]);
+
 @Component({
   selector: 'grove-chat-event-tool',
   standalone: true,
@@ -128,23 +145,6 @@ const TOOL_ICON: Record<string, string> = {
     `,
   ],
 })
-/**
- * Tools that get a snippet card per spec §"Tool card anatomy"
- * line 1410: "shown only for `Bash`, `Grep`, `Glob`, `WebFetch`,
- * `WebSearch`, errors". Successful Read/Edit/Write/MultiEdit etc.
- * stay summary-only — without the gate the reducer's stringified
- * tool_result content lit up *every* tool card (a successful Read
- * showed a 12em window of file contents, which the spec calls out
- * as the wrong default).
- */
-const SNIPPET_TOOLS: ReadonlySet<string> = new Set([
-  'Bash',
-  'Grep',
-  'Glob',
-  'WebFetch',
-  'WebSearch',
-]);
-
 export class EventToolComponent {
   readonly event = input.required<ToolCardEvent>();
 
