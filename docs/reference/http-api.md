@@ -565,19 +565,39 @@ the durable JSONL cache and ends.
 
 ### `POST /api/chat/sessions/:id/answer`
 
-Body cap: 100 KB. Body shape:
+Resolve a pending `mcp__grove-ask__ask_user` question. Body cap: 100
+KB. Body shape mirrors the spec's `AskUserOutput`:
 
 ```json
 {
-  "qid": "q-1",
-  "answers": {
-    "Continue?": { "selected": ["yes"], "typedText": "" }
+  "questionId": "q-1",
+  "answer": {
+    "answers": {
+      "Continue?": "yes",
+      "Pick areas": ["docs", "tests"]
+    },
+    "cancelled": false
   }
 }
 ```
 
-Returns 204. The answer is forwarded over the per-session unix socket
-to the grove-ask MCP server (Phase 6).
+`questionId` is the `id` from the matching `event: question` SSE
+frame. Inside `answer.answers`, keys are the original question texts
+exactly as the model sent them; values are `string` for single-select
+or typed-text picks, `string[]` for multi-select. `answer.cancelled`
+is optional and signals the user dismissed the modal without
+submitting (the model treats this as a hint to abort cleanly).
+
+Returns:
+
+- `204` — answer forwarded.
+- `400 bad-body` — missing `questionId`, missing `answer`, or
+  `answer.answers` not an object.
+- `404 not-found` — no session with that id.
+- `503 bridge-unavailable` — session exists but the grove-ask bridge
+  is not currently wired (no `--mcp-config` factory, or session ended).
+- `409 no-child-connected` — bridge is alive but the MCP child has
+  disconnected; the run should be aborted.
 
 ### `POST /api/chat/sessions/:id/abort`
 

@@ -11,6 +11,16 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `POST /api/chat/sessions/:id/answer` now uses the spec's
+  `{ questionId, answer: AskUserOutput }` body shape (was
+  `{ qid, answers }`) and the synthetic `event: question` SSE frame
+  carries `{ id, payload }` (was `{ qid, payload }`). `AskUserOutput`
+  is `{ answers: Record<string, string | string[]>, cancelled?: boolean }`
+  per design §"Wire flow end-to-end". A third-party MCP-aware client
+  written against the spec now interoperates without translation.
+
+### Changed
+
 - Keyboard shortcuts that include `Cmd`/`Ctrl` (or the cross-platform
   `Mod` modifier) now fire from inside editable targets — the editor's
   contenteditable surface, inputs, textareas, selects. Bare-key
