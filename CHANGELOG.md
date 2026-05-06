@@ -9,6 +9,22 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Chat: clicking "+ New run" no longer freezes the tab and pegs RAM.
+  The autosave effect in the prompt-builder and the drafts-store
+  formed a feedback loop (adoption effect read drafts, autosave wrote
+  drafts, context-block emitted `bodyChange` from `ngOnInit`). The
+  loop was dormant while `GET /api/chat/cwds` was 403'd; lifting that
+  gate exposed it. The adoption effect now reads drafts via
+  `untracked()`, the context block no longer re-emits its body on
+  mount, and `DraftsStore.set` is idempotent on structural equality
+  with a 50-writes-per-second circuit breaker that throws to break
+  any future thrash. A rAF watchdog also redirects the tab to
+  `about:blank` if the main thread misses a frame for more than 1.5s
+  in the 3 seconds following a "+ New run" click — belt-and-braces
+  while we're shaking out chat-state churn.
+
 ### Changed
 
 - Chat: free-form prompt blocks are now uncontrolled while focused

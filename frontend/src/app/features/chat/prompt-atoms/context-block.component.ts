@@ -5,7 +5,6 @@ import {
   HostListener,
   inject,
   input,
-  OnInit,
   output,
   signal,
 } from '@angular/core';
@@ -398,7 +397,7 @@ const DEFAULT_TEMPLATE = 'Before starting, read `{path}`.';
     `,
   ],
 })
-export class ContextBlockComponent implements OnInit {
+export class ContextBlockComponent {
   private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly path = input<string>('');
@@ -418,12 +417,12 @@ export class ContextBlockComponent implements OnInit {
   protected readonly editingPath = signal(false);
   protected readonly browserOpen = signal(false);
 
-  ngOnInit(): void {
-    /* Emit the initial body so the parent's PlacedBlock.body stays
-     * in sync with the templated sentence right after the block is
-     * dropped onto the canvas. */
-    this.bodyChange.emit(this.renderedBody());
-  }
+  /* No ngOnInit body-emit: the parent seeds PlacedBlock.body when it
+   * adds the context block (`onAddContext`) or when it hydrates from
+   * a stored draft, so re-emitting on every mount only thrashes the
+   * canvas signal and feeds the autosave/hydrate effect cycle that
+   * froze the tab on "+ New run". `onPathChange` / `onTemplateChange`
+   * still emit when the user actually edits the path or template. */
 
   protected renderedBody(): string {
     return this.template().replace('{path}', this.path() || '(no path)');

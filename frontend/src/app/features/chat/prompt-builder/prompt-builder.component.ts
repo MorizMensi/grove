@@ -8,6 +8,7 @@ import {
   OnInit,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 
 import { PresetPaletteComponent } from './preset-palette.component';
@@ -466,15 +467,25 @@ export class PromptBuilderComponent implements OnInit {
 
     /* Lazy adoption: `initialCwd` is fed by the chat-drawer's async
      * `listCwds()` call, so it's empty at first paint. Once the real
-     * default arrives, take it — but only if the user hasn't picked
-     * a cwd themselves in the meantime. */
+     * default arrives, adopt it — but only if the user hasn't picked
+     * a cwd themselves in the meantime.
+     *
+     * IMPORTANT: the draft lookup runs inside `untracked()` so this
+     * effect does not subscribe to `_drafts`. Without that, the
+     * chain adoption→cwd write→autosave→drafts write→adoption
+     * re-run→… froze the tab on "+ New run" once `/cwds` started
+     * succeeding. We only need this effect to react to `initialCwd`
+     * arriving late; the draft + hydrate state belongs to the cwd
+     * we're adopting now and should not re-fire on every autosave. */
     effect(() => {
       const incoming = this.initialCwd();
       if (incoming.length === 0) return;
       if (this.cwd().length > 0) return;
       this.cwd.set(incoming);
-      const draft = this.draftsStore.get(incoming);
-      if (draft) this.hydrateFromDraft(draft);
+      untracked(() => {
+        const draft = this.draftsStore.get(incoming);
+        if (draft) this.hydrateFromDraft(draft);
+      });
     });
   }
 

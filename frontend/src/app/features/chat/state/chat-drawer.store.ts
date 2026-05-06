@@ -68,6 +68,7 @@ export class ChatDrawerStore {
   }
 
   startNewRun(): void {
+    armNewRunWatchdog();
     this.activeSessionId.set(null);
     this.writeSession(null);
     this.view.set('active');
@@ -141,4 +142,55 @@ export class ChatDrawerStore {
 
 function clamp(n: number, min: number, max: number): number {
   return Math.min(Math.max(n, min), max);
+}
+
+/* ── New-run watchdog ────────────────────────────────────────────────
+ * Safety net for the "clicking '+ New run' freezes the tab" bug. We
+ * arm a rAF heartbeat the moment the user kicks off a new run; if the
+ * main thread misses a frame for >1500ms in the 3-second window after
+ * the click we hard-redirect to about:blank rather than let the heap
+ * keep growing.
+ *
+ * window.location.replace runs on the main thread, so it only fires
+ * if the loop is busy-but-not-totally-frozen — but in that regime it
+ * still beats waiting for the OOM killer. Either way the rate-limiter
+ * in DraftsStore.set is the load-bearing safety; this watchdog is
+ * belt-and-braces.
+ */
+const WATCHDOG_TOTAL_MS = 3000;
+const WATCHDOG_FRAME_GAP_MS = 1500;
+let watchdogActive = false;
+
+function armNewRunWatchdog(): void {
+  if (typeof window === 'undefined') return;
+  if (watchdogActive) return;
+  watchdogActive = true;
+
+  const start =
+    typeof performance !== 'undefined' ? performance.now() : Date.now();
+  let lastFrame = start;
+  let rafHandle = 0;
+
+  const tick = (now: number): void => {
+    const gap = now - lastFrame;
+    if (gap > WATCHDOG_FRAME_GAP_MS) {
+      window.location.replace('about:blank');
+      return;
+    }
+    lastFrame = now;
+    if (now - start > WATCHDOG_TOTAL_MS) {
+      watchdogActive = false;
+      return;
+    }
+    rafHandle = window.requestAnimationFrame(tick);
+  };
+
+  rafHandle = window.requestAnimationFrame(tick);
+
+  /* Belt: even if rAF is throttled (background tab) the timer-based
+   * deadline still disarms the watchdog so it doesn't latch. */
+  window.setTimeout(() => {
+    watchdogActive = false;
+    if (rafHandle) window.cancelAnimationFrame(rafHandle);
+  }, WATCHDOG_TOTAL_MS + 100);
 }

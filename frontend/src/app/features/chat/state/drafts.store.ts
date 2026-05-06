@@ -28,9 +28,43 @@ export class DraftsStore {
     return this._drafts()[cwd];
   }
 
-  /** Write the draft for a cwd. Replaces any prior value. */
+  /** Write the draft for a cwd. Replaces any prior value.
+   *
+   * Idempotent on structural equality so an autosave effect that runs
+   * with unchanged content does not churn `_drafts` identity (which
+   * would re-trigger any signal consumer of the map). Rate-limited as
+   * a hard backstop: if more than 50 writes land in any 1s window we
+   * throw, which breaks the calling effect's CD reaction loop instead
+   * of letting it grow the heap unchecked.
+   */
   set(cwd: string, draft: PromptSpec): void {
+    const existing = this._drafts()[cwd];
+    if (existing && draftsEqual(existing, draft)) return;
+    this.recordWrite();
     this.mutate((map) => ({ ...map, [cwd]: draft }));
+  }
+
+  /* Rolling 1s window of write timestamps. Constant memory; entries
+   * older than the window are discarded on every write. */
+  private readonly writeWindow: number[] = [];
+  private static readonly WRITE_WINDOW_MS = 1000;
+  private static readonly WRITE_WINDOW_MAX = 50;
+
+  private recordWrite(): void {
+    const now =
+      typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const cutoff = now - DraftsStore.WRITE_WINDOW_MS;
+    while (this.writeWindow.length > 0 && this.writeWindow[0] < cutoff) {
+      this.writeWindow.shift();
+    }
+    this.writeWindow.push(now);
+    if (this.writeWindow.length > DraftsStore.WRITE_WINDOW_MAX) {
+      this.writeWindow.length = 0;
+      throw new Error(
+        'DraftsStore: autosave thrash detected (>50 writes/1s). ' +
+          'Aborting to avoid the chat-feedback-loop bug.',
+      );
+    }
   }
 
   /** Drop the draft for a cwd. */
@@ -76,6 +110,24 @@ export class DraftsStore {
     }
     return out;
   }
+}
+
+function draftsEqual(a: PromptSpec, b: PromptSpec): boolean {
+  if (a === b) return true;
+  if (
+    a.role !== b.role ||
+    a.mode !== b.mode ||
+    a.cwd !== b.cwd ||
+    (a.blocks ?? []) !== (b.blocks ?? [])
+  ) {
+    return false;
+  }
+  const at = a.allowedTools ?? [];
+  const bt = b.allowedTools ?? [];
+  if (at === bt) return true;
+  if (at.length !== bt.length) return false;
+  for (let i = 0; i < at.length; i++) if (at[i] !== bt[i]) return false;
+  return true;
 }
 
 function isPromptSpecShape(value: unknown): value is PromptSpec {
