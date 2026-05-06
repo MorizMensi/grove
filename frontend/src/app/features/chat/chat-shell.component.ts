@@ -64,9 +64,6 @@ type DemoMode = 'live' | 'replay' | 'empty';
           <span class="sep" aria-hidden="true">/</span>
           <span class="page">chat</span>
         </a>
-        <span class="demo-tag" title="UI scaffold with mock data; backend wiring is a future pass">
-          mock-data preview
-        </span>
         <div class="topbar-actions">
           <a class="link" [routerLink]="['/chat']">Reset</a>
           <app-theme-switcher></app-theme-switcher>
@@ -161,16 +158,6 @@ type DemoMode = 'live' | 'replay' | 'empty';
       }
       .page {
         color: var(--color-text-secondary);
-      }
-      .demo-tag {
-        font-size: var(--font-size-xs);
-        font-family: var(--font-mono);
-        background: var(--color-warning-bg);
-        color: var(--color-warning-text);
-        border: 1px solid var(--color-warning-border);
-        border-radius: var(--radius-full);
-        padding: 2px var(--space-2);
-        font-weight: var(--font-weight-medium);
       }
       .topbar-actions {
         display: inline-flex;
