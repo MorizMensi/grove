@@ -18,7 +18,6 @@ import { SessionListComponent } from './session-list/session-list.component';
 import { ChatService } from '../../core/services/chat.service';
 import { assemblePrompt } from './prompt-builder/assemble-prompt';
 import { RolesStore } from './state/roles.store';
-import { MOCK_CANVAS } from './state/mock-data';
 import type {
   AskUserOutput,
   ChatSessionSummary,
@@ -85,7 +84,6 @@ type DemoMode = 'live' | 'replay' | 'empty';
 
         <section class="builder-pane" aria-label="Prompt builder">
           <grove-chat-prompt-builder
-            [initialCanvas]="initialCanvas"
             [initialRoleId]="'plan'"
             [cwds]="cwds()"
             [initialCwd]="defaultCwd()"
@@ -256,8 +254,6 @@ export class ChatShellComponent {
   private readonly chatService = inject(ChatService);
   private readonly rolesStore = inject(RolesStore);
   private readonly destroyRef = inject(DestroyRef);
-
-  protected readonly initialCanvas = MOCK_CANVAS;
 
   protected readonly sessions = signal<readonly ChatSessionSummary[]>([]);
   protected readonly cwds = signal<readonly string[]>([]);
