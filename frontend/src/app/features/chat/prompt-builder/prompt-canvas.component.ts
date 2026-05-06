@@ -49,16 +49,26 @@ function isContext(b: PlacedBlock): boolean {
       (drop)="onDropCanvas($event)"
     >
       @if (canvas().length === 0) {
-        <button
-          type="button"
-          class="empty-state"
-          (click)="onEmptyClick()"
-          (keydown)="onEmptyKeydown($event)"
-          [attr.aria-label]="'Add a free-form block'"
-        >
-          <p class="big">Drag a block from the palette,</p>
-          <p>or start typing to add a free-form block.</p>
-        </button>
+        <!-- Spec §"Empty state" line 1052-1055: clicking anywhere in
+             the empty canvas focuses a hidden <textarea> so the user
+             can start typing immediately — the free-form-split logic
+             kicks in on the first \n\n and a real free-form block
+             replaces the textarea.
+             The textarea overlays the visible hint as a transparent
+             input surface; native input events cover paste, IME
+             composition, and multi-line content the bare keydown
+             handler would miss. -->
+        <div class="empty-shell">
+          <p class="big" aria-hidden="true">Drag a block from the palette,</p>
+          <p aria-hidden="true">or start typing to add a free-form block.</p>
+          <textarea
+            class="empty-textarea"
+            aria-label="Add a free-form block"
+            [disabled]="readonly()"
+            (input)="onEmptyInput($event)"
+            (keydown)="onEmptyKeydown($event)"
+          ></textarea>
+        </div>
       } @else {
         <grove-chat-drop-indicator [active]="dragOverIndex() === 0" />
         @for (block of canvas(); track block.instanceId; let i = $index) {
@@ -144,32 +154,45 @@ function isContext(b: PlacedBlock): boolean {
         justify-content: center;
         text-align: center;
       }
-      .empty-state {
-        color: var(--color-text-muted);
-        appearance: none;
-        background: transparent;
-        border: 0;
-        cursor: text;
-        padding: var(--space-4);
+      .empty-shell {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
         width: 100%;
-        text-align: center;
-        font: inherit;
+        padding: var(--space-4);
+        color: var(--color-text-muted);
       }
-      .empty-state:hover {
-        color: var(--color-text-secondary);
-      }
-      .empty-state:focus-visible {
-        outline: 2px solid var(--color-border-focus);
-        outline-offset: 2px;
-        border-radius: var(--radius-md);
-      }
-      .empty-state .big {
+      .empty-shell p {
         margin: 0;
+      }
+      .empty-shell .big {
         color: var(--color-text-secondary);
         font-size: var(--font-size-base);
       }
-      .empty-state p {
-        margin: 0;
+      .empty-textarea {
+        /* Overlay the visible hint as a transparent input surface so
+         * any click in the canvas focuses it and any input event
+         * (typing, paste, IME) materialises a free-form block. */
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        border: 0;
+        outline: 0;
+        resize: none;
+        cursor: text;
+        color: transparent;
+        caret-color: transparent;
+        font: inherit;
+        padding: 0;
+      }
+      .empty-textarea:focus-visible {
+        outline: 2px solid var(--color-border-focus);
+        outline-offset: 2px;
+        border-radius: var(--radius-md);
       }
       .row {
         display: block;
@@ -219,21 +242,30 @@ export class PromptCanvasComponent {
     this.liftedInstanceId.set(null);
   }
 
-  protected onEmptyClick(): void {
-    if (this.readonly()) return;
-    this.createFreeform.emit({});
-  }
-
   protected onEmptyKeydown(ev: KeyboardEvent): void {
     if (this.readonly()) return;
-    /* Bubble printable keystrokes into a fresh free-form block —
-     * the user starts typing without first clicking, the canvas
-     * materialises the block, the block grabs focus, the keystroke
-     * is replayed by the browser into its textarea. */
+    /* Bubble printable single-char keystrokes into a fresh free-form
+     * block — the user starts typing without first clicking, the
+     * canvas materialises the block, the block grabs focus, and the
+     * keystroke is preventDefault'd so the textarea stays empty
+     * (focus has already moved to the new block). */
     if (ev.key.length === 1 && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
       this.createFreeform.emit({ initialBody: ev.key });
       ev.preventDefault();
     }
+  }
+
+  protected onEmptyInput(ev: Event): void {
+    if (this.readonly()) return;
+    const target = ev.target as HTMLTextAreaElement | null;
+    const value = target?.value ?? '';
+    if (value.length === 0) return;
+    /* Multi-char input (paste, IME, drop) — the keydown handler
+     * doesn't see these. Hand the buffered content over to a new
+     * free-form block, which will run its own \n\n splitter on the
+     * body in its own input handler if blank-line runs are present. */
+    this.createFreeform.emit({ initialBody: value });
+    if (target) target.value = '';
   }
 
   protected isFreeformBlock(b: PlacedBlock): boolean {
