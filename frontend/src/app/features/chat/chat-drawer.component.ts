@@ -198,12 +198,13 @@ const WIDTH_KEY = 'grove.chat.drawerWidth';
         display: flex;
         align-items: center;
         gap: var(--space-2);
-        padding: 0 var(--space-4);
-        /* Match the document-shell breadcrumbs row exactly: vertical
-         * padding (space-3 each side, 24px) plus the tallest header
-         * control — the bordered theme/chat button at 1em + 0.5rem
-         * padding + 2px border = 26px = 1.625rem. Total = 3.125rem. */
-        min-height: 3.125rem;
+        /* Mirror the document-shell breadcrumbs row exactly so the
+         * two header bars line up to the pixel: same vertical padding,
+         * same font-size and color, same bottom border. The tallest
+         * content is the action-btn icon (line-height 1) whose box
+         * matches the bordered theme/chat button on the document side
+         * (1em + 0.5rem padding + 2px border = 26px). */
+        padding: var(--space-3) var(--space-4);
         font-size: var(--font-size-sm);
         color: var(--color-text-secondary);
         background: var(--color-bg-page);
@@ -227,9 +228,13 @@ const WIDTH_KEY = 'grove.chat.drawerWidth';
         border: 1px solid transparent;
         border-radius: var(--radius-sm);
         color: var(--color-text-secondary);
-        padding: 4px 8px;
+        padding: var(--space-1) var(--space-2);
         cursor: pointer;
         font-size: var(--font-size-base);
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
       }
       .action-btn:hover {
         background: var(--color-bg-hover);
