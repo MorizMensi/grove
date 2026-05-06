@@ -2,7 +2,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  ElementRef,
   HostListener,
+  inject,
   input,
   OnInit,
   output,
@@ -14,16 +16,15 @@ import { ModalComponent } from '../../../shared/modal/modal.component';
 import type {
   AskUserOutput,
   QuestionEvent,
-  QuestionPayload,
 } from '@shared/types/chat';
 
 interface CardState {
   /** chosen labels (single-select length ≤ 1; multi-select unbounded) */
   selected: ReadonlySet<string>;
-  /** "Type something" textarea content; null when not used */
+  /** "Type something" textarea content. Always rendered per spec
+   *  §"The modal" — "always present, never gated"; non-empty content
+   *  is what counts as "type-row engaged" for submission. */
   typed: string;
-  /** whether the user has explicitly enabled the "Type something" path */
-  typeOptionActive: boolean;
 }
 
 @Component({
@@ -36,7 +37,7 @@ interface CardState {
       [label]="event().payload.length + ' question' + (event().payload.length === 1 ? '' : 's')"
       verticalAlign="center"
       style="--modal-width: min(960px, calc(100% - 2rem));"
-      (closed)="cancel.emit()"
+      (closed)="onCloseRequest()"
     >
       <div class="qm">
         <header class="hd">
@@ -44,7 +45,12 @@ interface CardState {
             event().payload.length === 1 ? '' : 's'
           }}</span>
           <span class="sid">session {{ sessionShort() }}</span>
-          <button type="button" class="close" (click)="cancel.emit()" aria-label="Close">
+          <button
+            type="button"
+            class="close"
+            (click)="onCloseRequest()"
+            aria-label="Close"
+          >
             ×
           </button>
         </header>
@@ -66,7 +72,11 @@ interface CardState {
                   <span class="q-header" aria-hidden="true">⌗ {{ q.header }}</span>
                   <h4 class="q-text">{{ q.question }}</h4>
                 </div>
-                <ul class="opts" [attr.role]="q.multiSelect ? null : 'radiogroup'">
+                <ul
+                  class="opts"
+                  [attr.role]="q.multiSelect ? 'group' : 'radiogroup'"
+                  [attr.data-card-index]="i"
+                >
                   @for (opt of q.options; track opt.label; let j = $index) {
                     <li>
                       <button
@@ -76,7 +86,7 @@ interface CardState {
                         [attr.role]="q.multiSelect ? 'checkbox' : 'radio'"
                         [attr.aria-checked]="isSelected(i, opt.label)"
                         (click)="onToggle(i, opt.label, q.multiSelect)"
-                        (focus)="onPreview(i, opt.preview)"
+                        (focus)="onOptionFocus(i, opt.preview)"
                       >
                         <span class="dot">
                           @if (q.multiSelect) {
@@ -94,38 +104,37 @@ interface CardState {
                     </li>
                   }
                   <li class="divider"></li>
-                  <li>
-                    <button
-                      type="button"
-                      class="opt type-row"
-                      [class.selected]="cards()[i].typeOptionActive"
-                      [attr.role]="q.multiSelect ? 'checkbox' : 'radio'"
-                      [attr.aria-checked]="cards()[i].typeOptionActive"
-                      (click)="onToggleType(i, q.multiSelect)"
+                  <li class="type-row">
+                    <label
+                      class="opt opt-type"
+                      [class.engaged]="typeActive(i)"
+                      [attr.for]="'qm-typed-' + i"
                     >
-                      <span class="dot">
+                      <span class="dot" aria-hidden="true">
                         @if (q.multiSelect) {
-                          {{ cards()[i].typeOptionActive ? '☑' : '☐' }}
+                          {{ typeActive(i) ? '☑' : '☐' }}
                         } @else {
-                          {{ cards()[i].typeOptionActive ? '●' : '○' }}
+                          {{ typeActive(i) ? '●' : '○' }}
                         }
                       </span>
                       <span class="opt-body">
                         <span class="opt-label">Type something</span>
-                        <span class="opt-desc">Free-form answer (the model never sees this row).</span>
+                        <span class="opt-desc">
+                          Free-form answer (the model never sees this row).
+                        </span>
                       </span>
                       <span class="kbd">T</span>
-                    </button>
-                    @if (cards()[i].typeOptionActive) {
-                      <textarea
-                        class="typed"
-                        [ngModel]="cards()[i].typed"
-                        (ngModelChange)="onTyped(i, $event)"
-                        rows="3"
-                        placeholder="Type your answer…"
-                        aria-label="Type something"
-                      ></textarea>
-                    }
+                    </label>
+                    <textarea
+                      [id]="'qm-typed-' + i"
+                      class="typed"
+                      [ngModel]="cards()[i].typed"
+                      (ngModelChange)="onTyped(i, $event)"
+                      (focus)="activeCardIndex.set(i)"
+                      rows="3"
+                      placeholder="Type your answer…"
+                      aria-label="Type something"
+                    ></textarea>
                   </li>
                 </ul>
               </section>
@@ -145,19 +154,41 @@ interface CardState {
           }
         </div>
 
-        <footer class="ft">
-          <button type="button" class="link" (click)="cancel.emit()">
-            Skip & abort run
-          </button>
-          <button
-            type="button"
-            class="submit"
-            [disabled]="!canSubmit()"
-            (click)="submit()"
-          >
-            Submit all
-          </button>
-        </footer>
+        @if (confirmingCancel()) {
+          <footer class="ft confirm-cancel" role="alertdialog" aria-label="Confirm abort">
+            <span class="confirm-text">
+              Abort the run? The agent will be cancelled.
+            </span>
+            <button
+              type="button"
+              class="link"
+              (click)="confirmingCancel.set(false)"
+            >
+              Keep editing
+            </button>
+            <button
+              type="button"
+              class="submit submit-warn"
+              (click)="cancel.emit()"
+            >
+              Yes, abort
+            </button>
+          </footer>
+        } @else {
+          <footer class="ft">
+            <button type="button" class="link" (click)="cancel.emit()">
+              Skip & abort run
+            </button>
+            <button
+              type="button"
+              class="submit"
+              [disabled]="!canSubmit()"
+              (click)="submit()"
+            >
+              Submit all
+            </button>
+          </footer>
+        }
       </div>
     </grove-modal>
   `,
@@ -410,10 +441,32 @@ interface CardState {
         opacity: 0.5;
         cursor: not-allowed;
       }
+      .opt-type {
+        cursor: text;
+      }
+      .opt-type.engaged .dot {
+        color: var(--color-border-focus);
+      }
+      .confirm-cancel {
+        background: var(--color-warning-bg);
+      }
+      .confirm-text {
+        flex: 1;
+        color: var(--color-warning-text);
+        font-size: var(--font-size-sm);
+        font-weight: var(--font-weight-medium);
+      }
+      .submit-warn {
+        background: var(--color-error-bg);
+        color: var(--color-error-text);
+        border: 1px solid var(--color-error-border);
+      }
     `,
   ],
 })
 export class QuestionModalComponent implements OnInit {
+  private readonly hostRef: ElementRef<HTMLElement> = inject(ElementRef);
+
   readonly event = input.required<QuestionEvent>();
   readonly sessionId = input<string>('');
 
@@ -423,7 +476,7 @@ export class QuestionModalComponent implements OnInit {
    *   { answers: Record<questionText, string | string[]>, cancelled?: boolean }
    *
    * The model never sees the {selected, typed} decomposition — for
-   * single-select with the "Type something" row active, the typed
+   * single-select with the "Type something" row engaged, the typed
    * text *is* the answer string; for multi-select the typed text is
    * appended as an extra string in the array. `cancelled` is set
    * elsewhere (the `cancel` output); submit() always emits without it.
@@ -433,12 +486,25 @@ export class QuestionModalComponent implements OnInit {
 
   protected readonly cards = signal<readonly CardState[]>([]);
   protected readonly previewFocus = signal<readonly (string | undefined)[]>([]);
+  /**
+   * Index of the card the user is currently interacting with. Updated
+   * on option focus + textarea focus; the keyboard shortcuts (1-4, T,
+   * Enter) target this card. Defaults to 0 so a fresh-open modal
+   * accepts shortcuts before any focus event has fired.
+   */
+  protected readonly activeCardIndex = signal<number>(0);
+  /**
+   * Spec §"The modal" — pressing Esc opens a close confirmation
+   * rather than dismissing immediately. Backdrop click and the ×
+   * button share the same path; only the explicit "Skip & abort run"
+   * footer button cancels without confirmation.
+   */
+  protected readonly confirmingCancel = signal<boolean>(false);
 
   ngOnInit(): void {
     const initial = this.event().payload.map<CardState>(() => ({
       selected: new Set<string>(),
       typed: '',
-      typeOptionActive: false,
     }));
     this.cards.set(initial);
     this.previewFocus.set(this.event().payload.map(() => undefined));
@@ -456,6 +522,16 @@ export class QuestionModalComponent implements OnInit {
     return this.cards()[cardIndex]?.selected.has(label) ?? false;
   }
 
+  /**
+   * "Type something" row is engaged whenever the textarea has
+   * non-empty trimmed content. No separate gate state per spec
+   * §"The modal" — the row is always present and the typed text
+   * itself is the source of truth.
+   */
+  protected typeActive(cardIndex: number): boolean {
+    return (this.cards()[cardIndex]?.typed ?? '').trim().length > 0;
+  }
+
   protected onToggle(cardIndex: number, label: string, multi: boolean): void {
     this.cards.update((cs) =>
       cs.map((c, i) => {
@@ -464,35 +540,35 @@ export class QuestionModalComponent implements OnInit {
         if (multi) {
           if (next.has(label)) next.delete(label);
           else next.add(label);
-        } else {
-          next.clear();
-          next.add(label);
+          return { ...c, selected: next };
         }
-        return { ...c, selected: next, typeOptionActive: multi ? c.typeOptionActive : false };
-      }),
-    );
-  }
-
-  protected onToggleType(cardIndex: number, multi: boolean): void {
-    this.cards.update((cs) =>
-      cs.map((c, i) => {
-        if (i !== cardIndex) return c;
-        if (!multi) {
-          // single-select: type-option replaces all selections
-          return { ...c, typeOptionActive: !c.typeOptionActive, selected: new Set() };
-        }
-        return { ...c, typeOptionActive: !c.typeOptionActive };
+        /* Single-select: clicking a radio is mutually exclusive with
+         * the type-row per spec ("acts as one more radio"), so clear
+         * any typed text the user had partially entered. */
+        next.clear();
+        next.add(label);
+        return { ...c, selected: next, typed: '' };
       }),
     );
   }
 
   protected onTyped(cardIndex: number, txt: string): void {
     this.cards.update((cs) =>
-      cs.map((c, i) => (i === cardIndex ? { ...c, typed: txt } : c)),
+      cs.map((c, i) => {
+        if (i !== cardIndex) return c;
+        const multi = this.event().payload[i]?.multiSelect ?? false;
+        if (!multi && txt.trim().length > 0) {
+          /* Single-select: typing into the textarea is mutually
+           * exclusive with radio picks. */
+          return { ...c, typed: txt, selected: new Set() };
+        }
+        return { ...c, typed: txt };
+      }),
     );
   }
 
-  protected onPreview(cardIndex: number, preview: string | undefined): void {
+  protected onOptionFocus(cardIndex: number, preview: string | undefined): void {
+    this.activeCardIndex.set(cardIndex);
     this.previewFocus.update((arr) => {
       const next = [...arr];
       next[cardIndex] = preview;
@@ -503,8 +579,8 @@ export class QuestionModalComponent implements OnInit {
   protected readonly canSubmit = computed(() => {
     const cards = this.cards();
     if (cards.length === 0) return false;
-    return cards.every((c) =>
-      c.selected.size > 0 || (c.typeOptionActive && c.typed.trim().length > 0),
+    return cards.every(
+      (c) => c.selected.size > 0 || c.typed.trim().length > 0,
     );
   });
 
@@ -514,14 +590,13 @@ export class QuestionModalComponent implements OnInit {
     this.cards().forEach((c, i) => {
       const q = payload[i];
       const selected = Array.from(c.selected);
-      const typed =
-        c.typeOptionActive && c.typed.trim().length > 0 ? c.typed : undefined;
+      const typed = c.typed.trim().length > 0 ? c.typed.trim() : undefined;
       if (q.multiSelect) {
         const arr = typed ? [...selected, typed] : selected;
         out[q.question] = arr;
       } else {
         /* Single-select: typed text wins over the radio pick — the
-         * "Type something" row, when active, replaces the option set.
+         * "Type something" row, when engaged, replaces the option set.
          * If no text and no selection (shouldn't happen because
          * canSubmit gates), fall back to ''. */
         out[q.question] = typed ?? selected[0] ?? '';
@@ -530,13 +605,69 @@ export class QuestionModalComponent implements OnInit {
     this.answer.emit({ answers: out });
   }
 
+  /**
+   * Close-request entry point. Esc, backdrop click, and × all flow
+   * through here. First trigger arms the confirmation state; second
+   * trigger (or the explicit "Yes, abort" button) emits cancel.
+   */
+  protected onCloseRequest(): void {
+    if (this.confirmingCancel()) {
+      this.cancel.emit();
+      return;
+    }
+    this.confirmingCancel.set(true);
+  }
+
   @HostListener('document:keydown', ['$event'])
   protected onKey(ev: KeyboardEvent): void {
+    /* Cmd/Ctrl+Enter submits even from inside a textarea — the user
+     * has explicitly opted into the keyboard chord. */
     if ((ev.metaKey || ev.ctrlKey) && ev.key === 'Enter') {
       if (this.canSubmit()) {
         ev.preventDefault();
         this.submit();
       }
+      return;
     }
+
+    /* Everything below is for non-text-input contexts; typing into
+     * the textarea must not steal `1`/`2`/`T`/`Enter`. */
+    if (this.isInTextInput(ev.target)) return;
+
+    if (ev.key === 'Enter') {
+      if (this.canSubmit()) {
+        ev.preventDefault();
+        this.submit();
+      }
+      return;
+    }
+    if (ev.key === 't' || ev.key === 'T') {
+      this.focusTyped(this.activeCardIndex());
+      ev.preventDefault();
+      return;
+    }
+    if (/^[1-4]$/.test(ev.key)) {
+      this.focusOption(this.activeCardIndex(), Number(ev.key) - 1);
+      ev.preventDefault();
+    }
+  }
+
+  private isInTextInput(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName.toLowerCase();
+    return tag === 'textarea' || tag === 'input' || target.isContentEditable;
+  }
+
+  private focusOption(cardIdx: number, optIdx: number): void {
+    const opts = this.hostRef.nativeElement.querySelectorAll<HTMLButtonElement>(
+      `ul.opts[data-card-index="${cardIdx}"] > li > button.opt`,
+    );
+    opts[optIdx]?.focus();
+  }
+
+  private focusTyped(cardIdx: number): void {
+    const id = `qm-typed-${cardIdx}`;
+    const target = this.hostRef.nativeElement.ownerDocument.getElementById(id);
+    if (target instanceof HTMLTextAreaElement) target.focus();
   }
 }
