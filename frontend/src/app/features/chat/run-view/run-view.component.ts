@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  ElementRef,
+  inject,
   input,
   output,
   signal,
@@ -57,6 +59,8 @@ import type {
   ],
 })
 export class RunViewComponent {
+  private readonly hostRef: ElementRef<HTMLElement> = inject(ElementRef);
+
   readonly header = input<RunHeader | null>(null);
   readonly events = input.required<readonly RenderEvent[]>();
   readonly replay = input<boolean>(false);
@@ -81,9 +85,29 @@ export class RunViewComponent {
     if (!q) return;
     this.modalDismissed.set(true);
     this.answered.emit({ questionId: q.id, answer });
+    this.restoreFocusToBadge();
   }
 
   protected onCancelLive(): void {
     this.modalDismissed.set(true);
+    this.restoreFocusToBadge();
+  }
+
+  /**
+   * Spec §Accessibility — the question modal restores focus on close
+   * to the run-header status badge. Live questions have no triggering
+   * element on the page (the modal opens from an SSE frame), so the
+   * shared modal's generic `previouslyFocused` restore lands on
+   * whatever the user happened to be clicking when the question
+   * arrived — useless. Defer to the next microtask so the modal's
+   * own ngOnDestroy focus-restore runs first; this overrides it.
+   */
+  private restoreFocusToBadge(): void {
+    queueMicrotask(() => {
+      const badge = this.hostRef.nativeElement.querySelector<HTMLElement>(
+        'grove-chat-run-header .badge',
+      );
+      badge?.focus();
+    });
   }
 }

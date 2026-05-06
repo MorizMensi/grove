@@ -12,7 +12,11 @@ import type { ToolStatus } from '@shared/types/chat';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <span class="badge" [attr.data-status]="status()">
+    <!-- tabindex=-1 makes the badge programmatically focusable
+         (run-view focuses it on question-modal close per spec
+         §Accessibility "restores focus on close to the run-header
+         status badge") without putting it in the natural Tab chain. -->
+    <span class="badge" [attr.data-status]="status()" tabindex="-1">
       <span class="dot" aria-hidden="true">{{ glyph() }}</span>
       <span class="label">{{ label() }}</span>
     </span>
