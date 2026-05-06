@@ -208,6 +208,65 @@ describe('reduce — assistant', () => {
     expect((next.events[0] as ToolCardEvent).summary).toBe('Custom');
   });
 
+  it('coalesces successive text blocks of the same message into one event', () => {
+    /* Spec §"Streaming and the on-the-wire event model": claude
+     * streams a single assistant turn as multiple `text` blocks
+     * across multiple frames. The reducer must aggregate them into
+     * one TextEvent so the run-view renders a single
+     * caret-blinking card per turn, not N. */
+    let state = reduce(
+      initialState,
+      asst([{ type: 'text', text: 'hello ' }], 'msg-1'),
+    );
+    state = reduce(state, asst([{ type: 'text', text: 'world' }], 'msg-1'));
+    state = reduce(state, asst([{ type: 'text', text: '!' }], 'msg-1'));
+    expect(state.events.length).toBe(1);
+    const ev = state.events[0];
+    if (ev.kind === 'text') {
+      expect(ev.body).toBe('hello world!');
+      expect(ev.streaming).toBeTrue();
+    } else {
+      fail('expected single coalesced text event');
+    }
+  });
+
+  it('starts a new text event when the message id changes', () => {
+    let state = reduce(
+      initialState,
+      asst([{ type: 'text', text: 'first turn' }], 'msg-1'),
+    );
+    state = reduce(
+      state,
+      asst([{ type: 'text', text: 'second turn' }], 'msg-2'),
+    );
+    expect(state.events.length).toBe(2);
+    expect(state.events.map((e) => e.kind === 'text' && e.body)).toEqual([
+      'first turn',
+      'second turn',
+    ]);
+  });
+
+  it('does not coalesce text into a finalized prior text event', () => {
+    /* Once `streaming` flips to false (on result frame), a later
+     * text block with the same id must NOT mutate the finalized
+     * card — it starts a fresh streaming card. */
+    let state = reduce(
+      initialState,
+      asst([{ type: 'text', text: 'done' }], 'msg-1'),
+    );
+    state = reduce(state, result());
+    state = reduce(
+      state,
+      asst([{ type: 'text', text: 'extra' }], 'msg-1'),
+    );
+    /* Result event got inserted between two text events. */
+    expect(state.events.map((e) => e.kind)).toEqual([
+      'text',
+      'result',
+      'text',
+    ]);
+  });
+
   it('threads multiple blocks of the same message through in order', () => {
     const next = reduce(
       initialState,
@@ -341,6 +400,38 @@ describe('reduce — tool_result fold', () => {
       ]),
     );
     expect(next).toBe(state);
+  });
+
+  it('stamps elapsedMs on tool fold using the captured start timestamp', () => {
+    /* tool_use sets a startedAt; tool_result computes the delta.
+     * We override Date.now temporarily so the test is deterministic. */
+    const realNow = Date.now;
+    let t = 1_000_000;
+    spyOn(Date, 'now').and.callFake(() => t);
+    try {
+      const state = reduce(
+        initialState,
+        asst([
+          {
+            type: 'tool_use',
+            id: 'toolu_t',
+            name: 'Read',
+            input: { file_path: '/x' },
+          },
+        ]),
+      );
+      t += 250; /* 250 ms passes between tool_use and tool_result */
+      const next = reduce(
+        state,
+        user([
+          { type: 'tool_result', tool_use_id: 'toolu_t', content: 'ok' },
+        ]),
+      );
+      const ev = next.events[0] as ToolCardEvent;
+      expect(ev.elapsedMs).toBe(250);
+    } finally {
+      Date.now = realNow;
+    }
   });
 
   it('does not grow a separate result entry alongside the call', () => {

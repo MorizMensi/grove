@@ -118,12 +118,16 @@ export interface ReducerState {
   header: Partial<RunHeader>;
   /** tool_use_id → index into `events` for fold-on-tool-result. */
   toolIndex: Readonly<Record<string, number>>;
+  /** tool_use_id → millisecond timestamp captured at tool_use time;
+   *  foldToolResult subtracts to populate ToolCardEvent.elapsedMs. */
+  toolStarts: Readonly<Record<string, number>>;
 }
 
 export const initialState: ReducerState = Object.freeze({
   events: [],
   header: {},
   toolIndex: {},
+  toolStarts: {},
 });
 
 /* ── Reducer ─────────────────────────────────────────────────────── */
@@ -180,10 +184,19 @@ function reduceAssistant(
   frame: AssistantFrame,
 ): ReducerState {
   let next = state;
+  const messageId = frame.message.id ?? 'asst';
+  /* Sub-block index is appended to the message id only for thinking
+   * and tool blocks, which need stable per-block identity. Text
+   * blocks share the message id so multiple `text` blocks in one
+   * frame (or successive frames of the same streaming message)
+   * coalesce into one TextEvent — spec §"Streaming and the
+   * on-the-wire event model" + reducer review HIGH item 11
+   * ("creates a new TextEvent per stream chunk… one card per
+   * assistant turn, not one per token"). */
   let blockIdx = 0;
   for (const block of frame.message.content) {
-    const id = `${frame.message.id ?? 'asst'}-${blockIdx++}`;
-    next = applyAssistantBlock(next, block, id);
+    next = applyAssistantBlock(next, block, messageId, blockIdx);
+    if (block.type !== 'text') blockIdx++;
   }
   return next;
 }
@@ -191,12 +204,32 @@ function reduceAssistant(
 function applyAssistantBlock(
   state: ReducerState,
   block: AssistantBlock,
-  id: string,
+  messageId: string,
+  blockIdx: number,
 ): ReducerState {
   if (block.type === 'text') {
+    /* Append to the trailing TextEvent if it shares the same
+     * messageId — claude streams a single assistant turn as
+     * multiple `text` blocks across multiple frames; without
+     * coalescing the run-view would render N caret-blinking
+     * cards per turn. */
+    const trailing = state.events[state.events.length - 1];
+    if (
+      trailing &&
+      trailing.kind === 'text' &&
+      trailing.id === messageId &&
+      trailing.streaming
+    ) {
+      const updated: TextEvent = {
+        ...trailing,
+        body: trailing.body + block.text,
+      };
+      const events = [...state.events.slice(0, -1), updated];
+      return { ...state, events };
+    }
     const ev: TextEvent = {
       kind: 'text',
-      id,
+      id: messageId,
       body: block.text,
       streaming: true,
     };
@@ -205,13 +238,15 @@ function applyAssistantBlock(
   if (block.type === 'thinking') {
     const ev: ThinkingEvent = {
       kind: 'thinking',
-      id,
+      id: `${messageId}-thinking-${blockIdx}`,
       body: block.thinking,
       elapsedMs: 0,
     };
     return { ...state, events: [...state.events, ev] };
   }
-  /* tool_use */
+  /* tool_use — block.id is the unique tool_use_id. Stamp the start
+   * time so foldToolResult can compute elapsedMs (spec §"Tool card
+   * anatomy" — meta(elapsed) shown). */
   const ev: ToolCardEvent = {
     kind: 'tool',
     id: block.id,
@@ -224,7 +259,12 @@ function applyAssistantBlock(
     ...state,
     events,
     toolIndex: { ...state.toolIndex, [block.id]: events.length - 1 },
+    toolStarts: { ...state.toolStarts, [block.id]: nowMs() },
   };
+}
+
+function nowMs(): number {
+  return Date.now();
 }
 
 function summarizeToolInput(name: string, input: unknown): string {
@@ -276,14 +316,21 @@ function foldToolResult(
   if (!target || target.kind !== 'tool') return state;
   const status: ToolStatus = block.is_error ? 'error' : 'done';
   const snippet = stringifyToolResult(block.content);
+  const startedAtMs = state.toolStarts[block.tool_use_id];
+  const elapsedMs =
+    startedAtMs !== undefined ? Math.max(0, nowMs() - startedAtMs) : undefined;
   const updated: ToolCardEvent = {
     ...target,
     status,
     snippet: snippet || target.snippet,
+    ...(elapsedMs !== undefined ? { elapsedMs } : {}),
   };
   const events = [...state.events];
   events[idx] = updated;
-  return { ...state, events };
+  /* Drop the start timestamp — the tool has finished and the index
+   * stays valid for any retry/replay path. */
+  const { [block.tool_use_id]: _drop, ...remainingStarts } = state.toolStarts;
+  return { ...state, events, toolStarts: remainingStarts };
 }
 
 function stringifyToolResult(content: UserBlock['content']): string {
