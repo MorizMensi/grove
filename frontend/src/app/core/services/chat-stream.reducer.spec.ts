@@ -529,6 +529,101 @@ describe('reduce — question', () => {
   });
 });
 
+/* ── answer fold ─────────────────────────────────────────────────── */
+
+describe('reduce — answer fold', () => {
+  it('resolves a matching question event with a single-select pick', () => {
+    let state = reduce(initialState, question());
+    state = reduce(state, {
+      type: 'answer',
+      id: 'q-1',
+      answer: { answers: { 'Continue?': 'Yes' } },
+    });
+    const ev = state.events[0];
+    if (ev.kind === 'question') {
+      expect(ev.resolved).toBeTrue();
+      expect(ev.answers?.['Continue?'].selected).toEqual(['Yes']);
+      expect(ev.answers?.['Continue?'].typedText).toBeUndefined();
+    } else {
+      fail('expected question event');
+    }
+  });
+
+  it('treats a non-option string as typed text', () => {
+    let state = reduce(initialState, question());
+    state = reduce(state, {
+      type: 'answer',
+      id: 'q-1',
+      answer: { answers: { 'Continue?': 'maybe later' } },
+    });
+    const ev = state.events[0];
+    if (ev.kind === 'question') {
+      expect(ev.answers?.['Continue?'].selected).toBeNull();
+      expect(ev.answers?.['Continue?'].typedText).toBe('maybe later');
+    } else {
+      fail('expected question event');
+    }
+  });
+
+  it('splits a multi-select array into selected + typed-text tail', () => {
+    const multiQuestion: QuestionFrame = {
+      type: 'question',
+      id: 'q-multi',
+      payload: [
+        {
+          question: 'Pick?',
+          header: 'pick',
+          multiSelect: true,
+          options: [
+            { label: 'A', description: '' },
+            { label: 'B', description: '' },
+          ],
+        },
+      ],
+      resolved: false,
+    };
+    let state = reduce(initialState, multiQuestion);
+    state = reduce(state, {
+      type: 'answer',
+      id: 'q-multi',
+      answer: { answers: { 'Pick?': ['A', 'extra typed'] } },
+    });
+    const ev = state.events[0];
+    if (ev.kind === 'question') {
+      expect(ev.answers?.['Pick?'].selected).toEqual(['A']);
+      expect(ev.answers?.['Pick?'].typedText).toBe('extra typed');
+    } else {
+      fail('expected question event');
+    }
+  });
+
+  it('marks the answer as cancelled when AskUserOutput.cancelled is true', () => {
+    let state = reduce(initialState, question());
+    state = reduce(state, {
+      type: 'answer',
+      id: 'q-1',
+      answer: { answers: {}, cancelled: true },
+    });
+    const ev = state.events[0];
+    if (ev.kind === 'question') {
+      expect(ev.resolved).toBeTrue();
+      expect(ev.answers?.['Continue?'].cancelled).toBeTrue();
+      expect(ev.answers?.['Continue?'].selected).toBeNull();
+    } else {
+      fail('expected question event');
+    }
+  });
+
+  it('drops answer frames whose question is unknown', () => {
+    const state = reduce(initialState, {
+      type: 'answer',
+      id: 'q-orphan',
+      answer: { answers: { 'Anything?': 'lost' } },
+    });
+    expect(state.events.length).toBe(0);
+  });
+});
+
 /* ── status ──────────────────────────────────────────────────────── */
 
 describe('reduce — status', () => {

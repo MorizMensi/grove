@@ -24,8 +24,11 @@
  * frame-by-frame call sequence with no extra wiring.
  */
 import type {
+  AskUserOutput,
   PermissionMode,
   QuestionAnswer,
+  QuestionEvent,
+  QuestionOption,
   QuestionPayload,
   RenderEvent,
   ResultEvent,
@@ -103,12 +106,28 @@ export interface StatusFrame {
   message?: string;
 }
 
+/**
+ * Synthetic answer frame the server writes alongside the JSONL log
+ * when `POST /answer` resolves a pending question. Spec §"Streaming
+ * and the on-the-wire event model" line 1376-1380:
+ *
+ *   "for replay … `question` events are resolved against the
+ *    matching `answer` events at parse time so the inline card can
+ *    show 'what the user chose' without UI interaction."
+ */
+export interface AnswerFrame {
+  type: 'answer';
+  id: string;
+  answer: AskUserOutput;
+}
+
 export type StreamFrame =
   | SystemInitFrame
   | AssistantFrame
   | UserFrame
   | ResultFrame
   | QuestionFrame
+  | AnswerFrame
   | StatusFrame;
 
 /* ── State ───────────────────────────────────────────────────────── */
@@ -147,6 +166,8 @@ export function reduce(
       return reduceResult(state, frame);
     case 'question':
       return reduceQuestion(state, frame);
+    case 'answer':
+      return reduceAnswer(state, frame);
     case 'status':
       return reduceStatus(state, frame);
   }
@@ -407,6 +428,89 @@ function reduceQuestion(
       },
     ],
   };
+}
+
+function reduceAnswer(
+  state: ReducerState,
+  frame: AnswerFrame,
+): ReducerState {
+  /* Find the matching question event by id and merge the answers
+   * map. If no question is found (out-of-order frame, truncated
+   * log) the frame is dropped — the UI has no question card to
+   * decorate. */
+  const idx = state.events.findIndex(
+    (e) => e.kind === 'question' && e.id === frame.id,
+  );
+  if (idx < 0) return state;
+  const target = state.events[idx];
+  if (target.kind !== 'question') return state;
+  const answers = reconstructAnswerMap(target, frame.answer);
+  const updated: QuestionEvent = {
+    ...target,
+    resolved: true,
+    answers,
+  };
+  const events = [...state.events];
+  events[idx] = updated;
+  return { ...state, events };
+}
+
+/**
+ * Map an AskUserOutput (Record<questionText, string|string[]>) back
+ * onto the modal's QuestionAnswer shape (selected: string[]|null +
+ * typedText). For each question in the payload, look up the answer
+ * by question text and decide whether each value matches a known
+ * option label (radio/checkbox pick) or fell out of the option set
+ * ("Type something" content).
+ */
+function reconstructAnswerMap(
+  question: QuestionEvent,
+  output: AskUserOutput,
+): Record<string, QuestionAnswer> {
+  const out: Record<string, QuestionAnswer> = {};
+  const cancelled = output.cancelled === true;
+  for (const q of question.payload) {
+    const value = output.answers[q.question];
+    if (value === undefined) {
+      /* No answer recorded for this question — mark unanswered.
+       * The cancelled tag still rides along when the whole batch
+       * was abandoned so the inline replay card faders the entire
+       * stack. */
+      out[q.question] = {
+        selected: null,
+        ...(cancelled ? { cancelled: true as const } : {}),
+      };
+      continue;
+    }
+    out[q.question] = reconstructAnswer(value, q.options, cancelled);
+  }
+  return out;
+}
+
+function reconstructAnswer(
+  value: string | readonly string[],
+  options: readonly QuestionOption[],
+  cancelled: boolean | undefined,
+): QuestionAnswer {
+  const labels = new Set(options.map((o) => o.label));
+  const cancelTag = cancelled ? { cancelled: true as const } : {};
+  if (Array.isArray(value)) {
+    const selected: string[] = [];
+    let typed: string | undefined;
+    for (const item of value) {
+      if (typeof item !== 'string') continue;
+      if (labels.has(item)) selected.push(item);
+      else typed = item;
+    }
+    return {
+      selected,
+      ...(typed !== undefined ? { typedText: typed } : {}),
+      ...cancelTag,
+    };
+  }
+  const v = String(value);
+  if (labels.has(v)) return { selected: [v], ...cancelTag };
+  return { selected: null, typedText: v, ...cancelTag };
 }
 
 function reduceStatus(

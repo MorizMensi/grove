@@ -575,6 +575,16 @@ function installRealHandlers(router: Router, options: RealOptions): void {
         res.status(409).json({ error: 'no-child-connected' });
         return;
       }
+      /* Spec §"Streaming and the on-the-wire event model" line
+       * 1376-1380: the JSONL log carries an `answer` frame so a
+       * replay reducer can resolve the matching question event
+       * inline. The live SSE clients also see it (a no-op for the
+       * answering tab — its modal already closed) but consistent
+       * wire shape is cheaper than gating per-listener. */
+      sessionManager.injectFrame(id, {
+        event: 'answer',
+        data: { id: body.questionId, answer: askUserOutput },
+      });
       res.status(204).end();
     },
   );

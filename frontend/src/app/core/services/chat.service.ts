@@ -198,19 +198,22 @@ export class ChatService {
         }
       };
 
-      const namedListener = (type: 'status' | 'question') => (ev: MessageEvent) => {
-        captureCheckpoint(ev);
-        try {
-          const data = JSON.parse(ev.data) as Record<string, unknown>;
-          onFrame({ type, ...(data as object) } as StreamFrame);
-        } catch {
-          /* see messageListener */
-        }
-      };
+      const namedListener =
+        (type: 'status' | 'question' | 'answer') =>
+        (ev: MessageEvent) => {
+          captureCheckpoint(ev);
+          try {
+            const data = JSON.parse(ev.data) as Record<string, unknown>;
+            onFrame({ type, ...(data as object) } as StreamFrame);
+          } catch {
+            /* see messageListener */
+          }
+        };
 
       es.onmessage = messageListener;
       es.addEventListener('status', namedListener('status'));
       es.addEventListener('question', namedListener('question'));
+      es.addEventListener('answer', namedListener('answer'));
       es.onerror = (): void => {
         /* EventSource auto-reconnects; we do not propagate transient
          * errors. If the run actually failed, the server will have sent
