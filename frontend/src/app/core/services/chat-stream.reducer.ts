@@ -211,7 +211,9 @@ function reduceAssistant(
   frame: AssistantFrame,
 ): ReducerState {
   let next = state;
-  const messageId = frame.message.id ?? 'asst';
+  const message = frame.message;
+  if (!message || !Array.isArray(message.content)) return state;
+  const messageId = message.id ?? 'asst';
   /* Sub-block index is appended to the message id only for thinking
    * and tool blocks, which need stable per-block identity. Text
    * blocks share the message id so multiple `text` blocks in one
@@ -221,7 +223,7 @@ function reduceAssistant(
    * ("creates a new TextEvent per stream chunk… one card per
    * assistant turn, not one per token"). */
   let blockIdx = 0;
-  for (const block of frame.message.content) {
+  for (const block of message.content) {
     next = applyAssistantBlock(next, block, messageId, blockIdx);
     if (block.type !== 'text') blockIdx++;
   }
@@ -326,7 +328,9 @@ function reduceUser(
   frame: UserFrame,
 ): ReducerState {
   let next = state;
-  for (const block of frame.message.content) {
+  const content = frame.message?.content;
+  if (!Array.isArray(content)) return state;
+  for (const block of content) {
     if (block.type !== 'tool_result') continue;
     next = foldToolResult(next, block);
   }
@@ -475,7 +479,8 @@ function reconstructAnswerMap(
 ): Record<string, QuestionAnswer> {
   const out: Record<string, QuestionAnswer> = {};
   const cancelled = output.cancelled === true;
-  for (const q of question.payload) {
+  const payload = Array.isArray(question.payload) ? question.payload : [];
+  for (const q of payload) {
     const value = output.answers[q.question];
     if (value === undefined) {
       /* No answer recorded for this question — mark unanswered.

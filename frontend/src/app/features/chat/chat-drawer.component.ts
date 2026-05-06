@@ -425,14 +425,15 @@ export class ChatDrawerComponent {
     this.chatService
       .listSessions()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((s) => this.sessions.set(s));
+      .subscribe((s) => this.sessions.set(Array.isArray(s) ? s : []));
 
     this.chatService
       .listCwds()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(({ cwds, default: def }) => {
+      .subscribe((res) => {
+        const cwds = Array.isArray(res?.cwds) ? res.cwds : [];
         this.cwds.set(cwds);
-        this.defaultCwd.set(def);
+        this.defaultCwd.set(typeof res?.default === 'string' ? res.default : '');
       });
   }
 
@@ -449,7 +450,7 @@ export class ChatDrawerComponent {
     this.streamSub = stream$.subscribe({
       next: (state) => {
         if (!state) return;
-        this.events.set(state.events);
+        this.events.set(Array.isArray(state.events) ? state.events : []);
       },
     });
   }
