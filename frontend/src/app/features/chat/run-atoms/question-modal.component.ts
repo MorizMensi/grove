@@ -1,4 +1,5 @@
 import {
+  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -6,6 +7,7 @@ import {
   HostListener,
   inject,
   input,
+  OnDestroy,
   OnInit,
   output,
   signal,
@@ -69,6 +71,7 @@ interface CardState {
               <section
                 class="card"
                 role="group"
+                [attr.data-card-index]="i"
                 [attr.aria-label]="
                   event().payload.length > 1
                     ? 'Question ' + (i + 1) + ' of ' + event().payload.length + ': ' + q.question
@@ -178,7 +181,9 @@ interface CardState {
           }
 
           @if (event().payload.length > 1) {
-            <p class="progress">{{ event().payload.length }} questions in this batch</p>
+            <p class="progress" aria-live="polite">
+              Card {{ activeCardIndex() + 1 }} of {{ event().payload.length }}
+            </p>
           }
         </div>
 
@@ -426,11 +431,25 @@ interface CardState {
         font-style: italic;
       }
       .progress {
+        /* Spec §"Visual styling" — sticky-bottom progress hint
+         * "Card N of M" while scrolling between cards in a multi-
+         * question stack. The gradient softens the transition from
+         * scrolling cards into the sticky band so the hint reads as
+         * floating, not pinned. */
+        position: sticky;
+        bottom: 0;
         margin: 0;
+        padding: var(--space-3) 0 var(--space-2) 0;
         text-align: center;
         font-family: var(--font-mono);
         font-size: var(--font-size-xs);
         color: var(--color-text-muted);
+        background: linear-gradient(
+          to bottom,
+          transparent 0%,
+          var(--color-bg-elevated) 30%
+        );
+        pointer-events: none;
       }
       .ft {
         display: flex;
@@ -497,9 +516,16 @@ interface CardState {
     `,
   ],
 })
-export class QuestionModalComponent implements OnInit {
+export class QuestionModalComponent
+  implements OnInit, AfterViewInit, OnDestroy
+{
   private readonly hostRef: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly recallService = inject(QuestionRecallService);
+
+  /** IntersectionObserver tracking which card is most-visible while
+   *  the user scrolls; updates activeCardIndex so the sticky
+   *  "Card N of M" hint stays in sync with the scroll position. */
+  private cardObserver?: IntersectionObserver;
 
   readonly event = input.required<QuestionEvent>();
   readonly sessionId = input<string>('');
@@ -571,6 +597,38 @@ export class QuestionModalComponent implements OnInit {
     });
     this.cards.set(initial);
     this.previewFocus.set(this.event().payload.map(() => undefined));
+  }
+
+  ngAfterViewInit(): void {
+    if (this.event().payload.length <= 1) return;
+    const root = this.hostRef.nativeElement.querySelector(
+      '.body',
+    ) as HTMLElement | null;
+    if (!root) return;
+    this.cardObserver = new IntersectionObserver(
+      (entries) => {
+        let bestIdx = -1;
+        let bestRatio = 0;
+        for (const e of entries) {
+          if (e.intersectionRatio > bestRatio) {
+            bestRatio = e.intersectionRatio;
+            const raw = (e.target as HTMLElement).getAttribute(
+              'data-card-index',
+            );
+            const idx = raw === null ? NaN : Number(raw);
+            if (Number.isFinite(idx)) bestIdx = idx;
+          }
+        }
+        if (bestIdx >= 0) this.activeCardIndex.set(bestIdx);
+      },
+      { root, threshold: [0.25, 0.5, 0.75] },
+    );
+    const cards = this.hostRef.nativeElement.querySelectorAll('section.card');
+    cards.forEach((c) => this.cardObserver!.observe(c));
+  }
+
+  ngOnDestroy(): void {
+    this.cardObserver?.disconnect();
   }
 
   protected sessionShort(): string {
