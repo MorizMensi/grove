@@ -199,14 +199,18 @@ const WIDTH_KEY = 'grove.chat.drawerWidth';
         align-items: center;
         gap: var(--space-2);
         padding: var(--space-3) var(--space-4);
+        font-size: var(--font-size-sm);
+        color: var(--color-text-secondary);
+        background: var(--color-bg-page);
         border-bottom: 1px solid var(--color-border-default);
-        background: var(--color-bg-surface);
       }
       .title {
         flex: 1;
         margin: 0;
         font-size: var(--font-size-base);
         font-weight: var(--font-weight-semibold);
+        line-height: var(--line-height-normal);
+        letter-spacing: -0.01em;
         color: var(--color-text-heading);
         white-space: nowrap;
         overflow: hidden;
