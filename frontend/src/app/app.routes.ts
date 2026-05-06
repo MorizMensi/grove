@@ -37,6 +37,25 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/chat/chat-shell.component').then((m) => m.ChatShellComponent),
   },
+  /* When chat is off the two entries above won't match; these
+   * fallbacks render a static 404 instead of falling through to
+   * document-shell, which would otherwise probe the documents API
+   * for "chat" — a passive-observer fingerprint we want to avoid.
+   * Spec §Security line 1844-1851. */
+  {
+    path: 'chat',
+    loadComponent: () =>
+      import('./features/chat/chat-not-found.component').then(
+        (m) => m.ChatNotFoundComponent,
+      ),
+  },
+  {
+    path: 'chat/:sessionId',
+    loadComponent: () =>
+      import('./features/chat/chat-not-found.component').then(
+        (m) => m.ChatNotFoundComponent,
+      ),
+  },
   {
     path: '**',
     loadComponent: () =>
