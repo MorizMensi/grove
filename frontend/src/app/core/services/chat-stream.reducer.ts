@@ -401,7 +401,11 @@ function defaultStatusMessage(frame: StatusFrame): string {
     case 'aborted':
       return 'Run aborted by user.';
     case 'timeout':
-      return 'Run hit the wall clock and was terminated.';
+      /* Bare-frame fallback when the server-side message is absent.
+       * Spec §1477 names the 30-minute cap explicitly; the real-mode
+       * server overrides this in session-manager so the wall-clock
+       * value matches the configured cap. */
+      return 'Run hit the 30-minute wall clock and was terminated.';
     case 'error':
       return frame.exitCode
         ? `Run exited with code ${frame.exitCode}.`

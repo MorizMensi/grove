@@ -484,13 +484,20 @@ export class SessionManager {
     }
 
     /* Synthetic terminal status. Done/aborted/timeout/error all get
-     * the same shape so the client reducer routes via state value. */
+     * the same shape so the client reducer routes via state value.
+     * Timeout overrides the bare exit-signal message with the spec's
+     * user-facing wording (design §1477) so the run-header banner
+     * names the wall clock instead of the SIGTERM that delivered it. */
+    const finalMessage =
+      status === 'timeout'
+        ? formatTimeoutMessage(this.opts.wallClockMs)
+        : message;
     this.emitFrame(session, {
       event: 'status',
       data: {
         state: status,
         ...(exitCode !== undefined ? { exitCode } : {}),
-        ...(message ? { message } : {}),
+        ...(finalMessage ? { message: finalMessage } : {}),
       },
     });
     session.emitter.emit('end');
@@ -543,6 +550,18 @@ function exitMessage(
   if (code === 0) return 'exited cleanly';
   if (code === null) return 'exited with no code';
   return `exited with code ${code}`;
+}
+
+/* Format the spec-compliant wall-clock timeout message (design §1477).
+ * The wall clock is configurable for tests; tiny overrides round to
+ * zero minutes, in which case we fall back to the unparameterised
+ * wording so a 100ms-cap test reads sensibly. */
+function formatTimeoutMessage(wallClockMs: number): string {
+  const minutes = Math.round(wallClockMs / 60_000);
+  if (minutes >= 1) {
+    return `Run hit the ${minutes}-minute wall clock and was terminated.`;
+  }
+  return 'Run hit the wall clock and was terminated.';
 }
 
 function errorToMessage(err: unknown): string {
