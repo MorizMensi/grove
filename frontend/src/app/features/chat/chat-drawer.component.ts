@@ -447,7 +447,10 @@ export class ChatDrawerComponent {
         ? this.chatService.streamSession(id)
         : this.chatService.replaySession(id);
     this.streamSub = stream$.subscribe({
-      next: (state) => this.events.set(state.events),
+      next: (state) => {
+        if (!state) return;
+        this.events.set(state.events);
+      },
     });
   }
 

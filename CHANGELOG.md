@@ -26,6 +26,12 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Chat: an unknown frame on the SSE stream (e.g. Claude's
+  `stream_event` delta or any future frame type the reducer doesn't
+  model) no longer crashes the run view with
+  `Cannot read properties of undefined (reading 'events')`. The
+  reducer now returns the prior state on unknown `frame.type`, and
+  the drawer's stream subscriber guards against `undefined` state.
 - Chat: clicking "+ New run" no longer freezes the tab and pegs RAM.
   The autosave effect in the prompt-builder and the drafts-store
   formed a feedback loop (adoption effect read drafts, autosave wrote

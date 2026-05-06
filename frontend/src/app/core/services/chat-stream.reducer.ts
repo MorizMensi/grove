@@ -170,6 +170,12 @@ export function reduce(
       return reduceAnswer(state, frame);
     case 'status':
       return reduceStatus(state, frame);
+    default:
+      /* Unknown frame.type — Claude can emit stream_event, compact,
+       * etc. that the reducer doesn't model. Returning state keeps
+       * the subscriber chain alive instead of propagating undefined,
+       * which would crash `state.events` reads downstream. */
+      return state;
   }
 }
 
