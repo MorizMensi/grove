@@ -173,23 +173,27 @@ let counter = 1000;
     `
       :host {
         display: block;
+        height: 100%;
+        min-height: 0;
       }
       .builder {
         display: grid;
-        grid-template-columns: minmax(360px, 1fr) minmax(220px, 280px);
-        grid-template-rows: auto 1fr;
+        grid-template-columns: minmax(0, 1fr) minmax(200px, 260px);
+        grid-template-rows: auto minmax(0, 1fr);
         grid-template-areas:
           'role role'
           'composer palette';
-        gap: var(--space-4);
+        gap: var(--space-3);
+        height: 100%;
+        min-height: 0;
       }
       .builder.palette-collapsed {
-        grid-template-columns: minmax(360px, 1fr) 40px;
+        grid-template-columns: minmax(0, 1fr) 40px;
       }
       @media (max-width: 720px) {
         .builder,
         .builder.palette-collapsed {
-          grid-template-columns: 1fr 40px;
+          grid-template-columns: minmax(0, 1fr) 40px;
         }
       }
       .role { grid-area: role; }
@@ -197,8 +201,10 @@ let counter = 1000;
         grid-area: composer;
         display: flex;
         flex-direction: column;
-        gap: var(--space-4);
+        gap: var(--space-3);
         min-width: 0;
+        min-height: 0;
+        overflow-y: auto;
       }
       .palette {
         grid-area: palette;
@@ -206,8 +212,16 @@ let counter = 1000;
         flex-direction: column;
         gap: var(--space-2);
         min-width: 0;
+        min-height: 0;
         border-left: 1px solid var(--color-border-default);
         padding-left: var(--space-3);
+        overflow: hidden;
+      }
+      .palette > grove-chat-preset-palette {
+        display: block;
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
       }
       .builder.palette-collapsed .palette {
         padding-left: var(--space-1);
@@ -249,6 +263,9 @@ let counter = 1000;
         flex-direction: column;
         gap: var(--space-1);
         align-items: center;
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
       }
       .strip-item {
         width: 28px;

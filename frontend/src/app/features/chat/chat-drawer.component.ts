@@ -30,15 +30,21 @@ import type {
 
 type DemoMode = 'live' | 'replay' | 'empty';
 
+const MIN_WIDTH = 360;
+const MAX_WIDTH_RATIO = 0.85;
+const DEFAULT_WIDTH = 720;
+const WIDTH_KEY = 'grove.chat.drawerWidth';
+
 /**
- * Slide-over drawer that hosts the chat surface inside the document
- * shell. Owns the orchestration that previously lived in
- * `ChatShellComponent`: ChatService subscriptions, derivation of
- * header/events/mode, and run/abort/answer wiring.
+ * Docked chat panel. Anchored to the right edge of the viewport with a
+ * user-resizable left handle; while open it pushes the document shell
+ * into the remaining width via `--chat-drawer-width` so browsing
+ * continues alongside chat (no backdrop, no overlay).
  *
- * The drawer is application-scoped via ChatDrawerStore so closing it
- * does not abort an in-flight run; on reopen, RunViewComponent
- * re-renders the current event log without replay.
+ * Owns the orchestration that previously lived in `ChatShellComponent`:
+ * ChatService subscriptions, derivation of header/events/mode, and
+ * run/abort/answer wiring. The store is app-scoped so closing the
+ * panel does not abort an in-flight run.
  */
 @Component({
   selector: 'grove-chat-drawer',
@@ -47,104 +53,98 @@ type DemoMode = 'live' | 'replay' | 'empty';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (open()) {
-      <div
-        class="backdrop"
-        (click)="onBackdropClick($event)"
-        role="presentation"
+      <aside
+        class="drawer"
+        role="complementary"
+        aria-label="Chat"
+        [style.width.px]="width()"
       >
-        <section
-          class="drawer"
-          role="dialog"
-          aria-modal="true"
-          [attr.aria-label]="'Chat'"
-          (click)="$event.stopPropagation()"
-        >
-          @if (view() === 'sessions') {
-            <header class="hd">
-              <h2 class="title">Chat sessions</h2>
-              <button
-                type="button"
-                class="icon-btn"
-                aria-label="Close chat"
-                title="Close"
-                (click)="onClose()"
-              >
-                <i class="bi bi-x-lg" aria-hidden="true"></i>
-              </button>
-            </header>
-            <div class="body sessions">
-              <button
-                type="button"
-                class="primary"
-                (click)="onNewRun()"
-              >
-                <span aria-hidden="true">＋</span>
-                <span>New chat</span>
-              </button>
-              <grove-chat-session-list
-                class="rail"
-                [sessions]="sessions()"
-                [activeId]="activeSessionId()"
-                (select)="onSelectSession($event)"
-                (newRun)="onNewRun()"
-              ></grove-chat-session-list>
+        <button
+          type="button"
+          class="resizer"
+          aria-label="Resize chat panel"
+          aria-orientation="vertical"
+          (mousedown)="onResizeStart($event)"
+          (keydown)="onResizeKey($event)"
+        ></button>
+
+        @if (view() === 'sessions') {
+          <header class="hd">
+            <h2 class="title">Chat sessions</h2>
+            <button
+              type="button"
+              class="action-btn"
+              aria-label="Close chat"
+              title="Close"
+              (click)="onClose()"
+            >
+              <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+          </header>
+          <div class="body sessions">
+            <grove-chat-session-list
+              class="rail"
+              [sessions]="sessions()"
+              [activeId]="activeSessionId()"
+              (select)="onSelectSession($event)"
+              (newRun)="onNewRun()"
+            ></grove-chat-session-list>
+          </div>
+        } @else {
+          <header class="hd">
+            <button
+              type="button"
+              class="action-btn"
+              aria-label="Back to sessions"
+              title="Sessions"
+              (click)="onBack()"
+            >
+              <i class="bi bi-chevron-left" aria-hidden="true"></i>
+            </button>
+            <h2 class="title">{{ activeTitle() }}</h2>
+            <button
+              type="button"
+              class="action-btn"
+              aria-label="Close chat"
+              title="Close"
+              (click)="onClose()"
+            >
+              <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+          </header>
+          <div class="body active">
+            <div class="history">
+              @if (mode() === 'empty') {
+                <div class="empty-pane">
+                  <p class="big">New chat</p>
+                  <p>
+                    Compose a prompt below and hit
+                    <kbd>Run</kbd> to start a session.
+                  </p>
+                </div>
+              } @else {
+                <grove-chat-run-view
+                  [header]="header()"
+                  [events]="events()"
+                  [replay]="replayActive()"
+                  [liveQuestion]="liveQuestion()"
+                  [sessionId]="activeSessionId() ?? ''"
+                  (abort)="onAbort()"
+                  (answered)="onAnswered($event)"
+                ></grove-chat-run-view>
+              }
             </div>
-          } @else {
-            <header class="hd">
-              <button
-                type="button"
-                class="icon-btn"
-                aria-label="Back to sessions"
-                title="Sessions"
-                (click)="onBack()"
-              >
-                <i class="bi bi-chevron-left" aria-hidden="true"></i>
-              </button>
-              <h2 class="title">{{ activeTitle() }}</h2>
-              <button
-                type="button"
-                class="icon-btn"
-                aria-label="Close chat"
-                title="Close"
-                (click)="onClose()"
-              >
-                <i class="bi bi-x-lg" aria-hidden="true"></i>
-              </button>
-            </header>
-            <div class="body active">
-              <div class="history">
-                @if (mode() === 'empty') {
-                  <div class="empty-pane">
-                    <p class="big">New chat</p>
-                    <p>
-                      Compose a prompt below and hit
-                      <kbd>Run</kbd> to start a session.
-                    </p>
-                  </div>
-                } @else {
-                  <grove-chat-run-view
-                    [header]="header()"
-                    [events]="events()"
-                    [replay]="replayActive()"
-                    [liveQuestion]="liveQuestion()"
-                    [sessionId]="activeSessionId() ?? ''"
-                    (abort)="onAbort()"
-                    (answered)="onAnswered($event)"
-                  ></grove-chat-run-view>
-                }
-              </div>
-              <div class="dock">
-                <grove-chat-prompt-builder
-                  [initialRoleId]="'plan'"
-                  [cwds]="cwds()"
-                  [initialCwd]="defaultCwd()"
-                  (run)="onRun($event)"
-                ></grove-chat-prompt-builder>
-              </div>
+            <div class="dock">
+              <grove-chat-prompt-builder
+                [initialRoleId]="'plan'"
+                [cwds]="cwds()"
+                [initialCwd]="defaultCwd()"
+                (run)="onRun($event)"
+              ></grove-chat-prompt-builder>
             </div>
-          }
-        </section>
-      </div>
+          </div>
+        }
+      </aside>
     }
   `,
   styles: [
@@ -152,42 +152,41 @@ type DemoMode = 'live' | 'replay' | 'empty';
       :host {
         display: contents;
       }
-      .backdrop {
-        position: fixed;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.35);
-        z-index: 900;
-        display: flex;
-        justify-content: flex-end;
-      }
       .drawer {
+        position: fixed;
+        top: 0;
+        right: 0;
+        height: 100dvh;
         background: var(--color-bg-page);
         color: var(--color-text-primary);
-        width: min(960px, 90vw);
-        max-width: 100vw;
-        height: 100vh;
-        box-shadow: -4px 0 20px rgba(0, 0, 0, 0.2);
+        border-left: 1px solid var(--color-border-default);
+        box-shadow: -2px 0 12px rgba(0, 0, 0, 0.08);
         display: grid;
         grid-template-rows: auto 1fr;
-        border-left: 1px solid var(--color-border-default);
-        animation: slide-in 160ms ease-out;
+        z-index: 80;
       }
-      @media (prefers-reduced-motion: reduce) {
-        .drawer { animation: none; }
+      .resizer {
+        position: absolute;
+        top: 0;
+        left: -3px;
+        width: 6px;
+        height: 100%;
+        background: transparent;
+        border: 0;
+        padding: 0;
+        cursor: ew-resize;
+        z-index: 1;
       }
-      @media (max-width: 768px) {
-        .drawer {
-          width: 100vw;
-        }
-      }
-      @keyframes slide-in {
-        from { transform: translateX(100%); }
-        to { transform: translateX(0); }
+      .resizer:hover,
+      .resizer:focus-visible {
+        background: var(--color-border-focus);
+        opacity: 0.4;
+        outline: none;
       }
       .hd {
         display: flex;
         align-items: center;
-        gap: var(--space-3);
+        gap: var(--space-2);
         padding: var(--space-3) var(--space-4);
         border-bottom: 1px solid var(--color-border-default);
         background: var(--color-bg-surface);
@@ -202,7 +201,7 @@ type DemoMode = 'live' | 'replay' | 'empty';
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .icon-btn {
+      .action-btn {
         appearance: none;
         background: transparent;
         border: 1px solid transparent;
@@ -212,11 +211,11 @@ type DemoMode = 'live' | 'replay' | 'empty';
         cursor: pointer;
         font-size: var(--font-size-base);
       }
-      .icon-btn:hover {
-        background: var(--color-bg-inset);
+      .action-btn:hover {
+        background: var(--color-bg-hover);
         color: var(--color-text-primary);
       }
-      .icon-btn:focus-visible {
+      .action-btn:focus-visible {
         outline: 2px solid var(--color-border-focus);
         outline-offset: 2px;
       }
@@ -227,44 +226,23 @@ type DemoMode = 'live' | 'replay' | 'empty';
       .body.sessions {
         display: flex;
         flex-direction: column;
-        gap: var(--space-3);
-        padding: var(--space-4);
-        overflow-y: auto;
-      }
-      .primary {
-        appearance: none;
-        background: var(--color-bg-surface);
-        border: 1px solid var(--color-border-default);
-        border-radius: var(--radius-md);
         padding: var(--space-3);
-        font-size: var(--font-size-sm);
-        font-weight: var(--font-weight-medium);
-        color: var(--color-text-primary);
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: var(--space-2);
-      }
-      .primary:hover {
-        border-color: var(--color-border-strong);
-      }
-      .primary:focus-visible {
-        outline: 2px solid var(--color-border-focus);
-        outline-offset: 2px;
+        overflow: hidden;
       }
       .rail {
         display: block;
+        flex: 1;
+        min-height: 0;
         border: 1px solid var(--color-border-default);
         border-radius: var(--radius-md);
         background: var(--color-bg-sidebar);
         overflow: hidden;
-        min-height: 200px;
       }
       .body.active {
         display: grid;
-        grid-template-rows: minmax(160px, 1fr) auto;
+        grid-template-rows: minmax(120px, 1fr) auto;
         gap: var(--space-3);
-        padding: var(--space-4);
+        padding: var(--space-3) var(--space-4);
         overflow: hidden;
       }
       .history {
@@ -272,16 +250,23 @@ type DemoMode = 'live' | 'replay' | 'empty';
         overflow-y: auto;
       }
       .dock {
+        min-height: 0;
+        height: clamp(280px, 45vh, 520px);
         border-top: 1px solid var(--color-border-default);
         padding-top: var(--space-3);
-        max-height: 55vh;
-        overflow-y: auto;
+        display: flex;
+      }
+      .dock > grove-chat-prompt-builder {
+        flex: 1;
+        min-height: 0;
+        min-width: 0;
+        display: block;
       }
       .empty-pane {
         background: var(--color-bg-surface);
         border: 1px solid var(--color-border-default);
         border-radius: var(--radius-lg);
-        padding: var(--space-6);
+        padding: var(--space-5);
         color: var(--color-text-secondary);
       }
       .empty-pane .big {
@@ -311,6 +296,8 @@ export class ChatDrawerComponent {
   protected readonly open = this.drawerStore.open;
   protected readonly view = this.drawerStore.view;
   protected readonly activeSessionId = this.drawerStore.activeSessionId;
+
+  protected readonly width = signal<number>(this.readWidth());
 
   protected readonly sessions = signal<readonly ChatSessionSummary[]>([]);
   protected readonly cwds = signal<readonly string[]>([]);
@@ -366,21 +353,28 @@ export class ChatDrawerComponent {
   private listsLoaded = false;
 
   constructor() {
-    /* Lazy-load sessions/cwds the first time the drawer opens.
-     * Keeps the chat bundle's network footprint zero until the user
-     * actually wants chat. */
     effect(() => {
       if (!this.open()) return;
       this.ensureLists();
     });
 
-    /* Restart the SSE stream when the active session changes while the
-     * drawer is mounted. The orchestrator is app-scoped so the stream
-     * survives close/reopen but it must reset when the user picks a
-     * different session. */
     effect(() => {
       const id = this.activeSessionId();
       this.refreshStream(id);
+    });
+
+    /* Mirror open + width onto a CSS variable so the document shell
+     * can reserve real layout space for the panel. */
+    effect(() => {
+      const w = this.open() ? this.width() : 0;
+      document.documentElement.style.setProperty(
+        '--chat-drawer-width',
+        `${w}px`,
+      );
+    });
+
+    this.destroyRef.onDestroy(() => {
+      document.documentElement.style.setProperty('--chat-drawer-width', '0px');
     });
   }
 
@@ -426,19 +420,17 @@ export class ChatDrawerComponent {
     this.drawerStore.showSessions();
   }
 
-  protected onBackdropClick(event: MouseEvent): void {
-    if (event.target === event.currentTarget) {
-      this.drawerStore.close();
-    }
-  }
-
   @HostListener('document:keydown.escape', ['$event'])
   protected onEsc(event: KeyboardEvent): void {
     if (!this.open()) return;
-    /* Defer to nested modals (e.g. question-modal) which call
-     * stopPropagation themselves. */
+    /* Only close if no descendant captured Escape first (e.g. an
+     * inner question modal). */
+    const target = event.target as HTMLElement | null;
+    const tag = target?.tagName ?? '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) {
+      return;
+    }
     event.preventDefault();
-    event.stopPropagation();
     this.drawerStore.close();
   }
 
@@ -448,6 +440,69 @@ export class ChatDrawerComponent {
 
   protected onNewRun(): void {
     this.drawerStore.startNewRun();
+  }
+
+  protected onResizeStart(event: MouseEvent): void {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = this.width();
+    const onMove = (e: MouseEvent) => {
+      const delta = startX - e.clientX;
+      this.setWidth(startWidth + delta);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      this.writeWidth(this.width());
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
+  protected onResizeKey(event: KeyboardEvent): void {
+    const step = event.shiftKey ? 64 : 16;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.setWidth(this.width() + step);
+      this.writeWidth(this.width());
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      this.setWidth(this.width() - step);
+      this.writeWidth(this.width());
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      this.setWidth(MIN_WIDTH);
+      this.writeWidth(this.width());
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      this.setWidth(window.innerWidth * MAX_WIDTH_RATIO);
+      this.writeWidth(this.width());
+    }
+  }
+
+  private setWidth(next: number): void {
+    const max = Math.max(MIN_WIDTH, window.innerWidth * MAX_WIDTH_RATIO);
+    const clamped = Math.min(Math.max(MIN_WIDTH, next), max);
+    this.width.set(Math.round(clamped));
+  }
+
+  private readWidth(): number {
+    try {
+      const raw = localStorage.getItem(WIDTH_KEY);
+      const n = raw ? parseInt(raw, 10) : NaN;
+      if (Number.isFinite(n) && n >= MIN_WIDTH) return n;
+    } catch {
+      /* ignore */
+    }
+    return DEFAULT_WIDTH;
+  }
+
+  private writeWidth(n: number): void {
+    try {
+      localStorage.setItem(WIDTH_KEY, String(n));
+    } catch {
+      /* ignore */
+    }
   }
 
   protected onRun(spec: PromptSpec): void {

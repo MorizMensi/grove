@@ -27,6 +27,13 @@ app-root {
   height: 100%;
 }
 
+/* When the chat drawer is open it docks on the right and pushes the
+ * document shell into the remaining width so browsing can continue
+ * alongside chat. The drawer component drives `--chat-drawer-width`
+ * on the documentElement; the default keeps the layout untouched. */
+:root { --chat-drawer-width: 0px; }
+body { padding-right: var(--chat-drawer-width); }
+
 /* ── Focus ─────────────────────────────────────────────────── */
 
 *:focus-visible {

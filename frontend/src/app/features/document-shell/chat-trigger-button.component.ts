@@ -27,7 +27,7 @@ import { ChatDrawerStore } from '../../features/chat/state/chat-drawer.store';
         title="Chat"
         (click)="onToggle()"
       >
-        <i class="bi bi-chat-dots" aria-hidden="true"></i>
+        <i class="bi bi-chat-square-text" aria-hidden="true"></i>
       </button>
     }
   `,
