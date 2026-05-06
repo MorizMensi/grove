@@ -198,7 +198,12 @@ const WIDTH_KEY = 'grove.chat.drawerWidth';
         display: flex;
         align-items: center;
         gap: var(--space-2);
-        padding: var(--space-3) var(--space-4);
+        padding: 0 var(--space-4);
+        /* Match the document-shell breadcrumbs row exactly: vertical
+         * padding (space-3 each side, 24px) plus the tallest header
+         * control — the bordered theme/chat button at 1em + 0.5rem
+         * padding + 2px border = 26px = 1.625rem. Total = 3.125rem. */
+        min-height: 3.125rem;
         font-size: var(--font-size-sm);
         color: var(--color-text-secondary);
         background: var(--color-bg-page);
