@@ -20,6 +20,7 @@ import { BlocksStore } from '../state/blocks.store';
 import { DEFAULT_ROLE_ID } from '../state/roles.builtin';
 import { RolesStore } from '../state/roles.store';
 import { DraftsStore } from '../state/drafts.store';
+import { ChatDrawerStore } from '../state/chat-drawer.store';
 import { CapabilitiesService } from '../../../core/services/capabilities.service';
 import type {
   BlockSource,
@@ -56,8 +57,9 @@ let counter = 1000;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="builder">
+    <div class="builder" [class.palette-collapsed]="paletteCollapsed()">
       <grove-chat-role-bar
+        class="role"
         [roles]="roles()"
         [activeRoleId]="activeRoleId()"
         [mode]="mode()"
@@ -73,16 +75,7 @@ let counter = 1000;
         (saveCurrent)="onSaveCurrent()"
       ></grove-chat-role-bar>
 
-      <section class="section">
-        <h2 class="section-title">Preset palette</h2>
-        <grove-chat-preset-palette
-          [blocks]="paletteBlocks()"
-          (dragStart)="onDragSource($event)"
-          (addContext)="onAddContext()"
-        ></grove-chat-preset-palette>
-      </section>
-
-      <section class="section">
+      <section class="composer">
         <div class="canvas-header">
           <h2 class="section-title">Prompt canvas</h2>
           <span class="count">{{ canvas().length }} block{{ canvas().length === 1 ? '' : 's' }}</span>
@@ -101,35 +94,79 @@ let counter = 1000;
           (split)="onSplit($event)"
           (mergeWithPrev)="onMergeWithPrev($event)"
         ></grove-chat-prompt-canvas>
+
+        <grove-chat-prompt-preview
+          [role]="activeRole()"
+          [canvas]="canvas()"
+          [initiallyOpen]="false"
+        ></grove-chat-prompt-preview>
+
+        <footer class="footer">
+          <span class="summary">
+            {{ activeRole()?.label }} · {{ mode() }} · {{ cwd() }}
+          </span>
+          <div class="footer-actions">
+            <button
+              type="button"
+              class="ghost"
+              [disabled]="canvas().length === 0"
+              (click)="onClear()"
+            >
+              Clear
+            </button>
+            <grove-chat-run-button
+              label="Run"
+              [disabled]="runDisabledReason() !== null"
+              [disabledReason]="runDisabledReasonText()"
+              (run)="onRunClick()"
+            ></grove-chat-run-button>
+          </div>
+        </footer>
       </section>
 
-      <grove-chat-prompt-preview
-        [role]="activeRole()"
-        [canvas]="canvas()"
-        [initiallyOpen]="false"
-      ></grove-chat-prompt-preview>
-
-      <footer class="footer">
-        <span class="summary">
-          {{ activeRole()?.label }} · {{ mode() }} · {{ cwd() }}
-        </span>
-        <div class="footer-actions">
+      <aside class="palette" [attr.aria-label]="'Preset palette'">
+        <header class="palette-hd">
+          @if (!paletteCollapsed()) {
+            <h2 class="section-title">Preset palette</h2>
+          }
           <button
             type="button"
-            class="ghost"
-            [disabled]="canvas().length === 0"
-            (click)="onClear()"
+            class="palette-toggle"
+            [attr.aria-expanded]="!paletteCollapsed()"
+            [attr.aria-label]="paletteCollapsed() ? 'Expand preset palette' : 'Collapse preset palette'"
+            [title]="paletteCollapsed() ? 'Expand presets' : 'Collapse presets'"
+            (click)="onTogglePalette()"
           >
-            Clear
+            <i
+              class="bi"
+              [class.bi-chevron-double-right]="!paletteCollapsed()"
+              [class.bi-chevron-double-left]="paletteCollapsed()"
+              aria-hidden="true"
+            ></i>
           </button>
-          <grove-chat-run-button
-            label="Run"
-            [disabled]="runDisabledReason() !== null"
-            [disabledReason]="runDisabledReasonText()"
-            (run)="onRunClick()"
-          ></grove-chat-run-button>
-        </div>
-      </footer>
+        </header>
+        @if (!paletteCollapsed()) {
+          <grove-chat-preset-palette
+            [blocks]="paletteBlocks()"
+            (dragStart)="onDragSource($event)"
+            (addContext)="onAddContext()"
+          ></grove-chat-preset-palette>
+        } @else {
+          <ul class="palette-strip" aria-label="Presets (collapsed)">
+            @for (b of paletteBlocks(); track b.id) {
+              <li
+                class="strip-item"
+                draggable="true"
+                [attr.title]="b.label"
+                [attr.aria-label]="b.label"
+                (dragstart)="onDragSource(b)"
+              >
+                <span class="strip-dot" aria-hidden="true">●</span>
+              </li>
+            }
+          </ul>
+        }
+      </aside>
     </div>
   `,
   styles: [
@@ -138,14 +175,99 @@ let counter = 1000;
         display: block;
       }
       .builder {
+        display: grid;
+        grid-template-columns: minmax(360px, 1fr) minmax(220px, 280px);
+        grid-template-rows: auto 1fr;
+        grid-template-areas:
+          'role role'
+          'composer palette';
+        gap: var(--space-4);
+      }
+      .builder.palette-collapsed {
+        grid-template-columns: minmax(360px, 1fr) 40px;
+      }
+      @media (max-width: 720px) {
+        .builder,
+        .builder.palette-collapsed {
+          grid-template-columns: 1fr 40px;
+        }
+      }
+      .role { grid-area: role; }
+      .composer {
+        grid-area: composer;
         display: flex;
         flex-direction: column;
         gap: var(--space-4);
+        min-width: 0;
       }
-      .section {
+      .palette {
+        grid-area: palette;
         display: flex;
         flex-direction: column;
         gap: var(--space-2);
+        min-width: 0;
+        border-left: 1px solid var(--color-border-default);
+        padding-left: var(--space-3);
+      }
+      .builder.palette-collapsed .palette {
+        padding-left: var(--space-1);
+        align-items: center;
+      }
+      .palette-hd {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-2);
+        min-height: 24px;
+      }
+      .builder.palette-collapsed .palette-hd {
+        justify-content: center;
+      }
+      .palette-toggle {
+        appearance: none;
+        background: transparent;
+        border: 1px solid var(--color-border-default);
+        border-radius: var(--radius-sm);
+        color: var(--color-text-muted);
+        cursor: pointer;
+        padding: 2px 6px;
+        font-size: var(--font-size-xs);
+      }
+      .palette-toggle:hover {
+        border-color: var(--color-border-strong);
+        color: var(--color-text-primary);
+      }
+      .palette-toggle:focus-visible {
+        outline: 2px solid var(--color-border-focus);
+        outline-offset: 2px;
+      }
+      .palette-strip {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+        align-items: center;
+      }
+      .strip-item {
+        width: 28px;
+        height: 28px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--color-border-default);
+        background: var(--color-bg-surface);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: grab;
+        color: var(--color-text-muted);
+      }
+      .strip-item:hover {
+        border-color: var(--color-border-strong);
+        color: var(--color-text-primary);
+      }
+      .strip-dot {
+        font-size: 8px;
       }
       .section-title {
         margin: 0;
@@ -212,6 +334,12 @@ export class PromptBuilderComponent implements OnInit {
   private readonly blocksStore = inject(BlocksStore);
   private readonly draftsStore = inject(DraftsStore);
   private readonly capabilitiesService = inject(CapabilitiesService);
+  private readonly drawerStore = inject(ChatDrawerStore);
+  protected readonly paletteCollapsed = this.drawerStore.paletteCollapsed;
+
+  protected onTogglePalette(): void {
+    this.drawerStore.setPaletteCollapsed(!this.paletteCollapsed());
+  }
 
   readonly initialCanvas = input<readonly PlacedBlock[]>([]);
   readonly initialRoleId = input<string>(DEFAULT_ROLE_ID);

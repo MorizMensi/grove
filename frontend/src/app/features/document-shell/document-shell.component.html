@@ -101,6 +101,7 @@
                     <span class="git-commit-badge-label">auto-commit</span>
                 </span>
             }
+            <grove-chat-trigger-button />
             <button
                 class="action-btn"
                 type="button"
@@ -222,4 +223,6 @@
     @if (helpOpen()) {
         <grove-help-dialog (closed)="closeHelp()" />
     }
+
+    <grove-chat-drawer />
 </div>

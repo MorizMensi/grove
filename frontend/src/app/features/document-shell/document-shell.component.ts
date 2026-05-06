@@ -33,6 +33,8 @@ import { DialogService } from "../../shared/confirm-dialog/dialog.service";
 import { LiveRegionService } from "../../shared/live-region/live-region.service";
 import { HelpDialogComponent } from "../../shared/help-dialog/help-dialog.component";
 import { FileSidebarComponent } from "../../shared/file-sidebar/file-sidebar.component";
+import { ChatTriggerButtonComponent } from "./chat-trigger-button.component";
+import { ChatDrawerComponent } from "../chat/chat-drawer.component";
 import { CommandRegistryService } from "../../core/shortcuts/command-registry.service";
 import { ShortcutService } from "../../core/shortcuts/shortcut.service";
 import { isEditableTarget } from "../../core/shortcuts/binding-utils";
@@ -52,6 +54,8 @@ type ShellMode = "loading" | "directory" | "file" | "file-edit" | "not-found";
     EditorComponent,
     HelpDialogComponent,
     FileSidebarComponent,
+    ChatTriggerButtonComponent,
+    ChatDrawerComponent,
   ],
   templateUrl: "./document-shell.component.html",
   styles: [":host { display: block; height: 100%; }"],

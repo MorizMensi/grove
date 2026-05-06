@@ -9,6 +9,21 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Chat is now hosted in a slide-over drawer opened from a chat
+  button next to the help (`?`) button in the document shell
+  header, instead of a separate `/chat` route. The drawer first
+  shows the session list; selecting a session (or "New chat")
+  reveals chat history on top with the prompt area docked at the
+  bottom. The prompt area is split into a composer column (role
+  header, prompt canvas + preview, run options) and a collapsible
+  preset palette on the right. Closing the drawer no longer aborts
+  in-flight runs — the SSE stream is application-scoped and
+  reattaches on reopen. The `/chat` and `/chat/:sessionId` URLs
+  no longer match; the chat surface is reachable only via the
+  header trigger.
+
 ### Fixed
 
 - Chat clarifying-question modal now matches design §1611 / §1555
