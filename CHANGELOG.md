@@ -11,6 +11,14 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Chat clarifying-question modal now matches design §1611 / §1555
+  / §1410 polish points: each card carries `role="group"` plus a
+  spec-shaped `Question N of M: <question>` aria-label so screen
+  readers announce the position when entering a card; the preview
+  pane caps at the design's `16em` (was `24em`); tool-card
+  snippets that overflow now fade out at the bottom edge with a
+  gradient overlay instead of clipping at a sharp scrollbar
+  boundary.
 - `GET /api/chat/sessions/:id/stream` now honors the standard SSE
   `Last-Event-ID` request header so a tab-close + reopen on a
   long-running session resumes from the last frame the client

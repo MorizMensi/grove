@@ -52,9 +52,18 @@ interface CardState {
         <div class="body">
           @for (q of event().payload; track q.question; let i = $index) {
             <div class="grid">
-              <section class="card" [class.standalone]="event().payload.length === 1">
+              <section
+                class="card"
+                role="group"
+                [attr.aria-label]="
+                  event().payload.length > 1
+                    ? 'Question ' + (i + 1) + ' of ' + event().payload.length + ': ' + q.question
+                    : q.question
+                "
+                [class.standalone]="event().payload.length === 1"
+              >
                 <div class="card-head">
-                  <span class="q-header">⌗ {{ q.header }}</span>
+                  <span class="q-header" aria-hidden="true">⌗ {{ q.header }}</span>
                   <h4 class="q-text">{{ q.question }}</h4>
                 </div>
                 <ul class="opts" [attr.role]="q.multiSelect ? null : 'radiogroup'">
@@ -338,7 +347,7 @@ interface CardState {
         border: 1px solid var(--color-border-muted);
         border-radius: var(--radius-md);
         padding: var(--space-3);
-        max-height: 24em;
+        max-height: 16em;
         overflow: auto;
       }
       .preview pre {

@@ -35,7 +35,9 @@ const TOOL_ICON: Record<string, string> = {
       </header>
       <p class="summary">{{ event().summary }}</p>
       @if (event().snippet) {
-        <pre class="snippet">{{ event().snippet }}</pre>
+        <div class="snippet-frame">
+          <pre class="snippet">{{ event().snippet }}</pre>
+        </div>
       }
     </article>
   `,
@@ -83,8 +85,34 @@ const TOOL_ICON: Record<string, string> = {
         color: var(--color-text-secondary);
         word-break: break-all;
       }
-      .snippet {
+      /* Snippet frame: wraps the scrollable <pre> with a fade-out
+       * gradient at the bottom edge so a clipped snippet looks
+       * intentional (design §1410) instead of a sharp cut. The
+       * gradient sits in the frame, not the <pre>, so it never
+       * scrolls with the content. pointer-events:none lets clicks /
+       * scrollwheel pass through to the snippet. */
+      .snippet-frame {
+        position: relative;
         margin: var(--space-3) 0 0 0;
+      }
+      .snippet-frame::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 2.4em;
+        pointer-events: none;
+        background: linear-gradient(
+          to bottom,
+          color-mix(in srgb, var(--color-bg-inset) 0%, transparent),
+          var(--color-bg-inset)
+        );
+        border-bottom-left-radius: var(--radius-md);
+        border-bottom-right-radius: var(--radius-md);
+      }
+      .snippet {
+        margin: 0;
         padding: var(--space-3);
         background: var(--color-bg-inset);
         border: 1px solid var(--color-border-muted);
