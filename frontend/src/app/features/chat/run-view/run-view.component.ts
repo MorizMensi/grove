@@ -11,6 +11,7 @@ import { RunHeaderComponent } from '../run-atoms/run-header.component';
 import { EventListComponent } from '../run-atoms/event-list.component';
 import { QuestionModalComponent } from '../run-atoms/question-modal.component';
 import type {
+  AskUserOutput,
   QuestionEvent,
   RenderEvent,
   RunHeader,
@@ -63,7 +64,11 @@ export class RunViewComponent {
   readonly sessionId = input<string>('');
 
   readonly abort = output<void>();
-  readonly answered = output<{ id: string; answers: Record<string, string | string[]> }>();
+  /**
+   * `questionId` + `answer` mirror the spec's POST /answer body shape;
+   * the shell forwards both to ChatService.answer() unchanged.
+   */
+  readonly answered = output<{ questionId: string; answer: AskUserOutput }>();
 
   /** local toggle so the demo can dismiss the modal without backend */
   protected readonly modalDismissed = signal(false);
@@ -71,15 +76,11 @@ export class RunViewComponent {
     () => !this.replay() && this.liveQuestion() !== null && !this.modalDismissed(),
   );
 
-  protected onAnswer({
-    answers,
-  }: {
-    answers: Record<string, string | string[]>;
-  }): void {
+  protected onAnswer(answer: AskUserOutput): void {
     const q = this.liveQuestion();
     if (!q) return;
     this.modalDismissed.set(true);
-    this.answered.emit({ id: q.id, answers });
+    this.answered.emit({ questionId: q.id, answer });
   }
 
   protected onCancelLive(): void {

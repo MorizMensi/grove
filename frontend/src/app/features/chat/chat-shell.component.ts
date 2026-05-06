@@ -18,6 +18,7 @@ import { SessionListComponent } from './session-list/session-list.component';
 import { ChatService } from '../../core/services/chat.service';
 import { MOCK_CANVAS } from './state/mock-data';
 import type {
+  AskUserOutput,
   ChatSessionSummary,
   QuestionEvent,
   RenderEvent,
@@ -374,13 +375,13 @@ export class ChatShellComponent {
   }
 
   protected onAnswered(payload: {
-    id: string;
-    answers: Record<string, string | string[]>;
+    questionId: string;
+    answer: AskUserOutput;
   }): void {
     const id = this.activeSessionId();
     if (!id) return;
     this.chatService
-      .answer(id, payload.id, payload.answers)
+      .answer(id, payload.questionId, payload.answer)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe();
   }

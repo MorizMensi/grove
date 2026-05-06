@@ -100,19 +100,33 @@ describe('ChatService', () => {
     req.flush(null);
   });
 
-  it('answer POSTs qid + flat AskUserOutput.answers shape', () => {
-    service.answer('mock-7', 'q-1', { 'go?': 'yes' }).subscribe();
+  it('answer POSTs questionId + AskUserOutput per spec', () => {
+    service.answer('mock-7', 'q-1', { answers: { 'go?': 'yes' } }).subscribe();
     const req = httpMock.expectOne('/api/chat/sessions/mock-7/answer');
     expect(req.request.method).toBe('POST');
-    expect(req.request.body.qid).toBe('q-1');
-    expect(req.request.body.answers['go?']).toBe('yes');
+    expect(req.request.body.questionId).toBe('q-1');
+    expect(req.request.body.answer.answers['go?']).toBe('yes');
     req.flush(null);
   });
 
   it('answer wires multi-select arrays through verbatim', () => {
-    service.answer('mock-7', 'q-1', { 'pick?': ['A', 'B'] }).subscribe();
+    service
+      .answer('mock-7', 'q-1', { answers: { 'pick?': ['A', 'B'] } })
+      .subscribe();
     const req = httpMock.expectOne('/api/chat/sessions/mock-7/answer');
-    expect(req.request.body.answers['pick?']).toEqual(['A', 'B']);
+    expect(req.request.body.answer.answers['pick?']).toEqual(['A', 'B']);
+    req.flush(null);
+  });
+
+  it('answer forwards AskUserOutput.cancelled when set', () => {
+    service
+      .answer('mock-7', 'q-1', {
+        answers: { 'go?': 'no' },
+        cancelled: true,
+      })
+      .subscribe();
+    const req = httpMock.expectOne('/api/chat/sessions/mock-7/answer');
+    expect(req.request.body.answer.cancelled).toBeTrue();
     req.flush(null);
   });
 

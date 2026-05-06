@@ -15,6 +15,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable, of } from 'rxjs';
 import type {
+  AskUserOutput,
   ChatSessionSummary,
   PromptSpec,
 } from '@shared/types/chat';
@@ -80,21 +81,26 @@ export class ChatService {
   }
 
   /**
-   * Resolve a pending grove-ask question. `answers` is the flat
-   * AskUserOutput.answers shape — keys are the original question
-   * texts, values are `string` for single-select / typed-text answers,
-   * `string[]` for multi-select. The model never sees the
-   * `{selected, typed}` decomposition; the modal flattens before
+   * Resolve a pending grove-ask question. Wire shape per design
+   * §"HTTP surface" / §"Wire flow end-to-end":
+   *
+   *   body: { questionId: string, answer: AskUserOutput }
+   *   AskUserOutput = { answers: Record<string,string|string[]>, cancelled?: boolean }
+   *
+   * Keys in `answers` are the original question texts; values are
+   * `string` for single-select / typed-text picks, `string[]` for
+   * multi-select. The model never sees the `{selected, typed}`
+   * decomposition — the modal flattens to AskUserOutput before
    * emitting.
    */
   answer(
     id: string,
-    qid: string,
-    answers: Record<string, string | string[]>,
+    questionId: string,
+    answer: AskUserOutput,
   ): Observable<void> {
     return this.http.post<void>(
       `/api/chat/sessions/${encodeURIComponent(id)}/answer`,
-      { qid, answers },
+      { questionId, answer },
     );
   }
 

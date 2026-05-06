@@ -130,6 +130,23 @@ export interface QuestionEvent {
   resolved: boolean;
 }
 
+/**
+ * Wire shape returned to the model by the `mcp__grove-ask__ask_user`
+ * tool, also the `answer` body on `POST /api/chat/sessions/:id/answer`.
+ *
+ *   answers: Record<questionText, string | string[]>
+ *
+ * The Record is keyed by the original question text. Values are
+ * `string` for single-select / typed-text picks; `string[]` for
+ * multi-select. `cancelled` is set when the user dismissed the modal
+ * without submitting — claude treats this as the model's hint to
+ * abort cleanly rather than re-ask.
+ */
+export interface AskUserOutput {
+  answers: Record<string, string | string[]>;
+  cancelled?: boolean;
+}
+
 export interface StatusTerminalEvent {
   kind: 'terminal';
   id: string;

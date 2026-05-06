@@ -357,9 +357,12 @@ function installRealHandlers(router: Router, options: RealOptions): void {
         const { bridge, cleanup } = context;
         bridges.set(sid, bridge);
         bridge.onQuestion((qid, payload) => {
+          /* Wire field is `id` per design §"HTTP surface" / §"Wire flow
+           * end-to-end"; the bridge's local parameter name happens to
+           * be `qid` (q-id) but only the HTTP boundary names matter. */
           sessionManager.injectFrame(sid, {
             event: 'question',
-            data: { qid, payload },
+            data: { id: qid, payload },
           });
         });
         session.emitter.on('end', () => {
@@ -441,8 +444,26 @@ function installRealHandlers(router: Router, options: RealOptions): void {
         res.status(404).json({ error: 'not-found' });
         return;
       }
-      const body = (req.body ?? {}) as { qid?: unknown; answers?: unknown };
-      if (typeof body.qid !== 'string' || typeof body.answers !== 'object') {
+      /* Spec §"HTTP surface" / §"Wire flow end-to-end":
+       *   body: { questionId: string, answer: AskUserOutput }
+       *   AskUserOutput = { answers: Record<string,string|string[]>, cancelled?: boolean } */
+      const body = (req.body ?? {}) as {
+        questionId?: unknown;
+        answer?: unknown;
+      };
+      if (typeof body.questionId !== 'string') {
+        res.status(400).json({ error: 'bad-body' });
+        return;
+      }
+      const answer = body.answer as
+        | { answers?: unknown; cancelled?: unknown }
+        | undefined;
+      if (
+        !answer ||
+        typeof answer !== 'object' ||
+        typeof answer.answers !== 'object' ||
+        answer.answers === null
+      ) {
         res.status(400).json({ error: 'bad-body' });
         return;
       }
@@ -455,18 +476,11 @@ function installRealHandlers(router: Router, options: RealOptions): void {
         res.status(503).json({ error: 'bridge-unavailable' });
         return;
       }
-      /* Wrap into AskUserOutput shape per design §"Wire flow
-       * end-to-end": the MCP tool returns `{answers, cancelled?}` to
-       * claude, where `answers` keys are the question text and values
-       * are `string | string[]`. The frontend already flattens the
-       * modal's {selected, typed} into that shape so the body is
-       * forwardable verbatim. */
       const askUserOutput: { answers: unknown; cancelled?: true } = {
-        answers: body.answers,
+        answers: answer.answers,
       };
-      const cancelled = (req.body as { cancelled?: unknown }).cancelled;
-      if (cancelled === true) askUserOutput.cancelled = true;
-      const delivered = bridge.answer(body.qid, askUserOutput);
+      if (answer.cancelled === true) askUserOutput.cancelled = true;
+      const delivered = bridge.answer(body.questionId, askUserOutput);
       if (!delivered) {
         /* Bridge alive but no MCP child registered — likely the child
          * died or never connected. Caller can retry; in practice the
@@ -658,8 +672,20 @@ function installMockHandlers(router: Router, options: ChatRouterOptions): void {
         res.status(404).json({ error: 'not-found' });
         return;
       }
-      const body = (req.body ?? {}) as { qid?: unknown; answers?: unknown };
-      if (typeof body.qid !== 'string' || typeof body.answers !== 'object') {
+      const body = (req.body ?? {}) as {
+        questionId?: unknown;
+        answer?: unknown;
+      };
+      const answer = body.answer as
+        | { answers?: unknown }
+        | undefined;
+      if (
+        typeof body.questionId !== 'string' ||
+        !answer ||
+        typeof answer !== 'object' ||
+        typeof answer.answers !== 'object' ||
+        answer.answers === null
+      ) {
         res.status(400).json({ error: 'bad-body' });
         return;
       }

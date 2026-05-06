@@ -12,6 +12,7 @@ import { FormsModule } from '@angular/forms';
 
 import { ModalComponent } from '../../../shared/modal/modal.component';
 import type {
+  AskUserOutput,
   QuestionEvent,
   QuestionPayload,
 } from '@shared/types/chat';
@@ -406,16 +407,17 @@ export class QuestionModalComponent implements OnInit {
   readonly sessionId = input<string>('');
 
   /**
-   * Flat AskUserOutput shape per design §"Wire flow end-to-end":
+   * AskUserOutput shape per design §"Wire flow end-to-end":
    *
-   *   answers: Record<questionText, string | string[]>
+   *   { answers: Record<questionText, string | string[]>, cancelled?: boolean }
    *
    * The model never sees the {selected, typed} decomposition — for
    * single-select with the "Type something" row active, the typed
    * text *is* the answer string; for multi-select the typed text is
-   * appended as an extra string in the array.
+   * appended as an extra string in the array. `cancelled` is set
+   * elsewhere (the `cancel` output); submit() always emits without it.
    */
-  readonly answer = output<{ answers: Record<string, string | string[]> }>();
+  readonly answer = output<AskUserOutput>();
   readonly cancel = output<void>();
 
   protected readonly cards = signal<readonly CardState[]>([]);
