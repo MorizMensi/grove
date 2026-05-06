@@ -32,13 +32,6 @@ export interface Command {
   readonly when?: () => boolean;
   /** Marks bindings owned by CodeMirror — shown but not rebindable here. */
   readonly readonly?: boolean;
-  /**
-   * When true, the global dispatcher fires this command even if focus is
-   * inside an editable target (input/textarea/contenteditable). Reserved
-   * for app-level toggles like Cmd+E that must work from inside the
-   * editor itself.
-   */
-  readonly escapesEditableTargets?: boolean;
   /** The thing that runs. */
   readonly run: () => void | Promise<void>;
 }

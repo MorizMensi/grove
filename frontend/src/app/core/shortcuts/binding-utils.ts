@@ -241,10 +241,9 @@ export function formatBindingForDisplay(binding: string, isMac: boolean): string
  * should not fire. Matches ASEPR's `shouldIgnoreEvent` and the existing
  * `?`-overlay check in `document-shell.component.ts`.
  *
- * Custom capture surfaces (e.g. the shortcut-rebind faux-input that
- * cannot use `<input>` because it needs to render Bootstrap-Icons
- * children) opt in via the `data-capture-field` attribute so the
- * global dispatcher bails on their keystrokes.
+ * Capture surfaces (`data-capture-field`) are reported via the separate
+ * `isCaptureField` predicate — the dispatcher treats them as a
+ * stricter, unconditional bail.
  */
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!target || !(target instanceof HTMLElement)) {
@@ -261,4 +260,33 @@ export function isEditableTarget(target: EventTarget | null): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * True when the event target is a shortcut-capture surface (the
+ * rebind faux-input). The global dispatcher must bail on these
+ * unconditionally — even for `Mod+`/`Ctrl+`/`Meta+` keystrokes — so
+ * the user can record `Mod+S` etc. as a binding without the
+ * dispatcher claiming the keystroke first.
+ */
+export function isCaptureField(target: EventTarget | null): boolean {
+  if (!target || !(target instanceof HTMLElement)) {
+    return false;
+  }
+  return target.hasAttribute('data-capture-field');
+}
+
+/**
+ * True when an event-derived binding string carries the platform
+ * command modifier (`Ctrl` or `Meta`). Used by the dispatcher to let
+ * `Mod+`-style shortcuts fire from inside editable targets while
+ * still letting plain typing through.
+ *
+ * Note: read against the *event* binding (already concrete
+ * `Ctrl+`/`Meta+`), not the stored binding — `Mod+X` therefore
+ * participates without per-command flagging.
+ */
+export function hasCommandModifier(eventBinding: string): boolean {
+  if (!eventBinding) return false;
+  return /\b(?:Ctrl|Meta)\b/.test(eventBinding);
 }

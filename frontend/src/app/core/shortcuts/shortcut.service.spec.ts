@@ -161,7 +161,7 @@ describe('ShortcutService', () => {
       return event;
     }
 
-    it('returns false and does not run any command when the target is editable', () => {
+    it('blocks bare-key bindings when the target is editable', () => {
       const run = jasmine.createSpy('run');
       registry.register([cmd({ id: 'view.zen', defaultBinding: 'Alt+Z', run })]);
       instantiate();
@@ -177,15 +177,10 @@ describe('ShortcutService', () => {
       }
     });
 
-    it('runs a command marked escapesEditableTargets even when focus is in an editable target', () => {
+    it('runs a Meta-modified command even when focus is in a contenteditable host', () => {
       const run = jasmine.createSpy('run');
       registry.register([
-        cmd({
-          id: 'file.toggleEdit',
-          defaultBinding: 'Mod+E',
-          escapesEditableTargets: true,
-          run,
-        }),
+        cmd({ id: 'file.toggleEdit', defaultBinding: 'Mod+E', run }),
       ]);
       instantiate();
       const host = document.createElement('div');
@@ -198,6 +193,71 @@ describe('ShortcutService', () => {
         expect(event.defaultPrevented).toBeTrue();
       } finally {
         host.remove();
+      }
+    });
+
+    it('runs a Ctrl-modified command even when focus is in an input', () => {
+      const run = jasmine.createSpy('run');
+      registry.register([
+        cmd({ id: 'view.palette', defaultBinding: 'Mod+K', run }),
+      ]);
+      instantiate();
+      const input = document.createElement('input');
+      document.body.appendChild(input);
+      try {
+        const event = makeKey({ key: 'k', ctrlKey: true, code: 'KeyK', target: input });
+        expect(service.dispatch(event)).toBeTrue();
+        expect(run).toHaveBeenCalledTimes(1);
+        expect(event.defaultPrevented).toBeTrue();
+      } finally {
+        input.remove();
+      }
+    });
+
+    it('does not let Alt-only or Shift-only bindings escape editable targets', () => {
+      const altRun = jasmine.createSpy('altRun');
+      const shiftRun = jasmine.createSpy('shiftRun');
+      registry.register([
+        cmd({ id: 'view.alt', defaultBinding: 'Alt+Z', run: altRun }),
+        cmd({ id: 'view.shift', defaultBinding: 'Shift+F10', run: shiftRun }),
+      ]);
+      instantiate();
+      const input = document.createElement('input');
+      document.body.appendChild(input);
+      try {
+        expect(
+          service.dispatch(
+            makeKey({ key: 'z', altKey: true, code: 'KeyZ', target: input })
+          )
+        ).toBeFalse();
+        expect(
+          service.dispatch(
+            makeKey({ key: 'F10', shiftKey: true, target: input })
+          )
+        ).toBeFalse();
+        expect(altRun).not.toHaveBeenCalled();
+        expect(shiftRun).not.toHaveBeenCalled();
+      } finally {
+        input.remove();
+      }
+    });
+
+    it('bails unconditionally on shortcut-capture surfaces, even for Mod-modified events', () => {
+      const run = jasmine.createSpy('run');
+      registry.register([
+        cmd({ id: 'view.palette', defaultBinding: 'Mod+K', run }),
+      ]);
+      instantiate();
+      const capture = document.createElement('div');
+      capture.setAttribute('data-capture-field', '');
+      document.body.appendChild(capture);
+      try {
+        const event = makeKey({ key: 'k', metaKey: true, code: 'KeyK', target: capture });
+        expect(service.dispatch(event)).toBeFalse();
+        expect(run).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBeFalse();
+      } finally {
+        capture.remove();
       }
     });
 

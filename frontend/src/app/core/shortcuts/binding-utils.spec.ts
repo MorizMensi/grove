@@ -2,6 +2,8 @@ import {
   bindingFromEvent,
   expandBindingForMatch,
   formatBindingForDisplay,
+  hasCommandModifier,
+  isCaptureField,
   isEditableTarget,
   keyFromCode,
   normalizeBinding,
@@ -172,6 +174,43 @@ describe('binding-utils', () => {
       const div = document.createElement('div');
       div.setAttribute('data-capture-field', '');
       expect(isEditableTarget(div)).toBeTrue();
+    });
+  });
+
+  describe('isCaptureField', () => {
+    it('flags only elements carrying data-capture-field', () => {
+      const plain = document.createElement('div');
+      const capture = document.createElement('div');
+      capture.setAttribute('data-capture-field', '');
+      expect(isCaptureField(plain)).toBeFalse();
+      expect(isCaptureField(capture)).toBeTrue();
+      expect(isCaptureField(document.createElement('input'))).toBeFalse();
+      expect(isCaptureField(null)).toBeFalse();
+    });
+  });
+
+  describe('hasCommandModifier', () => {
+    it('returns true for Ctrl- or Meta-modified bindings', () => {
+      expect(hasCommandModifier('Ctrl+K')).toBeTrue();
+      expect(hasCommandModifier('Meta+E')).toBeTrue();
+      expect(hasCommandModifier('Ctrl+Shift+P')).toBeTrue();
+      expect(hasCommandModifier('Meta+Alt+B')).toBeTrue();
+    });
+
+    it('returns false for plain, Alt-only, or Shift-only bindings', () => {
+      expect(hasCommandModifier('')).toBeFalse();
+      expect(hasCommandModifier('?')).toBeFalse();
+      expect(hasCommandModifier('Esc')).toBeFalse();
+      expect(hasCommandModifier('Alt+Z')).toBeFalse();
+      expect(hasCommandModifier('Shift+F10')).toBeFalse();
+      expect(hasCommandModifier('Alt+Shift+K')).toBeFalse();
+    });
+
+    it('does not partial-match keys named like a modifier', () => {
+      // A key literally named "Control" / "Metakey" shouldn't trip the
+      // regex via substring match — \b boundaries enforce whole tokens.
+      expect(hasCommandModifier('Metakey')).toBeFalse();
+      expect(hasCommandModifier('CtrlX')).toBeFalse();
     });
   });
 });

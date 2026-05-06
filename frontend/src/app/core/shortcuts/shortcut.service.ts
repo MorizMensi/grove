@@ -4,6 +4,8 @@ import { CommandRegistryService } from './command-registry.service';
 import {
   bindingFromEvent,
   expandBindingForMatch,
+  hasCommandModifier,
+  isCaptureField,
   isEditableTarget,
   normalizeBinding,
 } from './binding-utils';
@@ -150,17 +152,22 @@ export class ShortcutService {
    * Try to handle a keyboard event by running the first matching
    * command.
    *
-   * Two early bails are load-bearing for "shortcuts don't break the rest
-   * of the app":
+   * Three early bails are load-bearing for "shortcuts don't break the
+   * rest of the app":
    *
-   * 1. Editable targets (`<input>`, `<textarea>`, `<select>`,
-   *    contenteditable) get the keystroke through untouched, *unless*
-   *    the matching command opts in via `escapesEditableTargets`. The
-   *    capture input in the rebind UI relies on the default so the user
-   *    can stage a binding even when it would match an existing command.
-   *    Toggles like `Mod+E` opt in so they remain reachable from inside
-   *    the editor.
-   * 2. Readonly catalog entries (CodeMirror keymap, focus-dependent
+   * 1. Capture surfaces (`data-capture-field` — the shortcut-rebind
+   *    faux-input) bail unconditionally so the user can record any
+   *    keystroke (including `Mod+S`) as a binding without the
+   *    dispatcher claiming it first.
+   * 2. Editable targets (`<input>`, `<textarea>`, `<select>`,
+   *    contenteditable) let the keystroke through untouched *unless*
+   *    the event carries the platform command modifier (`Ctrl` or
+   *    `Meta`). That keeps normal typing free while letting `Mod+E`,
+   *    `Mod+P`, `Mod+K`, etc. remain reachable from inside the editor.
+   *    Browser- and editor-native combos (`Mod+S`, `Mod+F`, `Mod+Z`,
+   *    `Mod+A`, `Mod+C`, …) only collide if registered as a non-readonly
+   *    command — register sparingly.
+   * 3. Readonly catalog entries (CodeMirror keymap, focus-dependent
    *    sidebar keys) are skipped entirely. They exist so the palette and
    *    help overlay can advertise them; dispatching their no-op `run`
    *    plus `preventDefault` would silently swallow the browser's native
@@ -176,12 +183,16 @@ export class ShortcutService {
     if (!eventBinding) {
       return false;
     }
-    const inEditable = isEditableTarget(event.target);
+    if (isCaptureField(event.target)) {
+      return false;
+    }
+    const blockedByEditable =
+      isEditableTarget(event.target) && !hasCommandModifier(eventBinding);
     for (const cmd of this.registry.all()) {
       if (cmd.readonly) {
         continue;
       }
-      if (inEditable && !cmd.escapesEditableTargets) {
+      if (blockedByEditable) {
         continue;
       }
       if (!this.commandMatches(cmd, eventBinding)) {

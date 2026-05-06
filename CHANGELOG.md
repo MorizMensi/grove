@@ -9,14 +9,22 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Keyboard shortcuts that include `Cmd`/`Ctrl` (or the cross-platform
+  `Mod` modifier) now fire from inside editable targets — the editor's
+  contenteditable surface, inputs, textareas, selects. Bare-key
+  shortcuts (`?`, `g`, `Esc`, `Alt+Z`, `Shift+F10`) still pass through
+  untouched so normal typing is unaffected. The shortcut-rebind
+  capture surface continues to swallow every keystroke so `Cmd+S` can
+  still be recorded as a binding. Replaces the per-command
+  `escapesEditableTargets` opt-in that previously gated `Cmd+E`.
+
 ### Fixed
 
-- `Cmd+E` (Toggle edit mode) now also exits edit mode when pressed
-  inside the editor. Previously the global keydown dispatcher bailed
-  out for any keystroke targeting a `contenteditable` element, so the
-  binding could enter edit mode but never leave it. Commands can now
-  opt in to firing through editable targets via a new
-  `escapesEditableTargets` flag, used by `Mod+E`.
+- `Cmd+E` (Toggle edit mode) exits edit mode when pressed inside the
+  editor — now via the general modifier-aware dispatcher rule rather
+  than a one-off opt-in flag.
 
 ### Changed
 
