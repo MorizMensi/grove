@@ -219,7 +219,10 @@ test('end-to-end: spawn → SSE frames → terminal status', async () => {
     assert.ok(types.includes('result'));
     assert.ok(types.includes('status'));
 
-    const statusFrame = frames.find((f) => f.event === 'status');
+    /* The first status frame is now `spawned` (synthetic lifecycle
+     * marker per spec line 393); the terminal status is the last
+     * one. */
+    const statusFrame = frames.findLast((f) => f.event === 'status');
     assert.ok(statusFrame, 'status frame should exist');
     assert.equal((statusFrame!.data as { state: string }).state, 'done');
   } finally {
@@ -243,7 +246,12 @@ test('end-to-end: abort triggers status:aborted on the live stream', async () =>
     const sseDone = readSse(
       `${h.url}/api/chat/sessions/${sessionId}/stream`,
       h.origin,
-      (frames) => frames.some((f) => f.event === 'status'),
+      (frames) =>
+        frames.some(
+          (f) =>
+            f.event === 'status' &&
+            (f.data as { state: string }).state !== 'spawned',
+        ),
     );
 
     /* Give the child a moment to emit `init` so the abort happens
@@ -257,8 +265,12 @@ test('end-to-end: abort triggers status:aborted on the live stream', async () =>
     assert.equal(abortRes.status, 204);
 
     const frames = await sseDone;
-    const status = frames.find((f) => f.event === 'status');
-    assert.ok(status, 'status frame should land');
+    const status = frames.findLast(
+      (f) =>
+        f.event === 'status' &&
+        (f.data as { state: string }).state !== 'spawned',
+    );
+    assert.ok(status, 'terminal status frame should land');
     assert.equal((status!.data as { state: string }).state, 'aborted');
   } finally {
     await h.close();
@@ -282,7 +294,12 @@ test('end-to-end: GET /log replays the JSONL cache after exit', async () => {
     await readSse(
       `${h.url}/api/chat/sessions/${sessionId}/stream`,
       h.origin,
-      (frames) => frames.some((f) => f.event === 'status'),
+      (frames) =>
+        frames.some(
+          (f) =>
+            f.event === 'status' &&
+            (f.data as { state: string }).state !== 'spawned',
+        ),
     );
 
     /* Allow the async append() in the on('frame') handler to flush. */
@@ -322,7 +339,12 @@ test('end-to-end: GET /sessions surfaces the boot-merged meta', async () => {
     await readSse(
       `${h.url}/api/chat/sessions/${sessionId}/stream`,
       h.origin,
-      (frames) => frames.some((f) => f.event === 'status'),
+      (frames) =>
+        frames.some(
+          (f) =>
+            f.event === 'status' &&
+            (f.data as { state: string }).state !== 'spawned',
+        ),
     );
     await new Promise((r) => setTimeout(r, 50));
 
@@ -401,6 +423,79 @@ test('end-to-end: missing allowedTools also returns 400', async () => {
     assert.equal(r.status, 400);
     const body = (await r.json()) as { error: string };
     assert.equal(body.error, 'allowed-tools-empty');
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: invalid mode returns 400 bad-mode', async () => {
+  /* Spec §Security line 1867: "mode is one of the four known values."
+   * Reject explicitly rather than coerce to plan so a typo'd client
+   * gets a clear 400. */
+  const h = await spin({ fakeMode: 'quick' });
+  try {
+    const r = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'evil',
+      cwd: h.cwd,
+      allowedTools: ['Read'],
+      prompt: 'go',
+    });
+    assert.equal(r.status, 400);
+    const body = (await r.json()) as { error: string };
+    assert.equal(body.error, 'bad-mode');
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: non-array disallowedTools returns 400', async () => {
+  const h = await spin({ fakeMode: 'quick' });
+  try {
+    const r = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      allowedTools: ['Read'],
+      disallowedTools: 'AskUserQuestion',
+      prompt: 'go',
+    });
+    assert.equal(r.status, 400);
+    const body = (await r.json()) as { error: string };
+    assert.equal(body.error, 'bad-disallowed-tools');
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: spawned status frame is emitted before stdout frames', async () => {
+  /* Spec §"Logs are durable" line 393: the JSONL log carries a
+   * `_grove` lifecycle frame for `spawned` alongside the terminal
+   * states. The frame must come before any stream-JSON frame so
+   * replays see a clean spawn → … → terminal sequence. */
+  const h = await spin({ fakeMode: 'quick' });
+  try {
+    const startRes = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      allowedTools: ['Read'],
+      prompt: 'go',
+    });
+    const { sessionId } = (await startRes.json()) as { sessionId: string };
+    const frames = await readSse(
+      `${h.url}/api/chat/sessions/${sessionId}/stream`,
+      h.origin,
+    );
+    const statusFrames = frames.filter((f) => f.event === 'status');
+    assert.ok(
+      statusFrames.length >= 2,
+      `expected ≥2 status frames (spawned + terminal), got ${statusFrames.length}`,
+    );
+    assert.equal(
+      (statusFrames[0].data as { state: string }).state,
+      'spawned',
+    );
   } finally {
     await h.close();
   }
@@ -492,7 +587,7 @@ test('end-to-end: non-zero exit reports status:error', async () => {
       `${h.url}/api/chat/sessions/${sessionId}/stream`,
       h.origin,
     );
-    const status = frames.find((f) => f.event === 'status');
+    const status = frames.findLast((f) => f.event === 'status');
     assert.ok(status);
     assert.equal((status!.data as { state: string }).state, 'error');
   } finally {
@@ -712,7 +807,12 @@ test('end-to-end: SIGINT-ignoring fake claude escalates to SIGTERM', async () =>
     const sseDone = readSse(
       `${h.url}/api/chat/sessions/${sessionId}/stream`,
       h.origin,
-      (frames) => frames.some((f) => f.event === 'status'),
+      (frames) =>
+        frames.some(
+          (f) =>
+            f.event === 'status' &&
+            (f.data as { state: string }).state !== 'spawned',
+        ),
     );
     await new Promise((r) => setTimeout(r, 100));
     await postJson(
@@ -722,8 +822,12 @@ test('end-to-end: SIGINT-ignoring fake claude escalates to SIGTERM', async () =>
     );
 
     const frames = await sseDone;
-    const status = frames.find((f) => f.event === 'status');
-    assert.ok(status, 'status frame should land even when SIGINT is ignored');
+    const status = frames.findLast(
+      (f) =>
+        f.event === 'status' &&
+        (f.data as { state: string }).state !== 'spawned',
+    );
+    assert.ok(status, 'terminal status frame should land even when SIGINT is ignored');
     assert.equal((status!.data as { state: string }).state, 'aborted');
   } finally {
     await h.close();

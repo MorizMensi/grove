@@ -290,6 +290,14 @@ function installRealHandlers(router: Router, options: RealOptions): void {
       }
       const role = typeof body['role'] === 'string' ? body['role'] : 'plan';
       const mode = parseMode(body['mode']);
+      if (mode === null) {
+        /* Spec §"Backend" line 367 + §Security line 1867: "mode is one
+         * of the four known values." Reject explicitly rather than
+         * coerce to plan so a typo'd client gets a clear 400 instead
+         * of an unexpected permission mode. */
+        res.status(400).json({ error: 'bad-mode' });
+        return;
+      }
       const cwd = typeof body['cwd'] === 'string' ? body['cwd'] : options.defaultCwd ?? '';
       const allowedTools = parseStringArray(body['allowedTools']);
       /* Spec §:408: "allowedTools is a non-empty array of strings."
@@ -298,6 +306,15 @@ function installRealHandlers(router: Router, options: RealOptions): void {
        * gets a clear 400 instead of a degenerate run. */
       if (allowedTools.length === 0) {
         res.status(400).json({ error: 'allowed-tools-empty' });
+        return;
+      }
+      /* disallowedTools is optional but, when present, must be an
+       * array of strings — silent coerce-to-empty hides client bugs. */
+      if (
+        body['disallowedTools'] !== undefined &&
+        !isStringArray(body['disallowedTools'])
+      ) {
+        res.status(400).json({ error: 'bad-disallowed-tools' });
         return;
       }
       const disallowedTools = parseStringArray(body['disallowedTools']);
@@ -406,6 +423,18 @@ function installRealHandlers(router: Router, options: RealOptions): void {
           cleanup().catch(() => undefined);
         });
       }
+
+      /* Spec §"Logs are durable" line 393 lists `spawned` alongside
+       * `aborted/timeout/done/error` as one of the synthetic
+       * lifecycle frames the JSONL replay needs. Without this the
+       * client reducer can't distinguish "session entered the
+       * `running` state" from "session was already running when we
+       * connected" on a /log replay. Emitted after listeners are
+       * wired so it lands in both history and the JSONL log. */
+      sessionManager.injectFrame(sid, {
+        event: 'status',
+        data: { state: 'spawned' },
+      });
 
       res.status(201).json({ sessionId: session.id });
     },
@@ -595,7 +624,17 @@ function toSummary(meta: ChatSession): { id: string; header: RunHeader } {
   };
 }
 
-function parseMode(value: unknown): PermissionMode {
+/**
+ * Parse a body field into a PermissionMode. Returns null on
+ * anything that isn't one of the four known modes — spec §Security
+ * line 1867 says clients must send one of the four; the handler
+ * 400s on null rather than coercing.
+ *
+ * Undefined-or-missing maps to the safe default `'plan'` so older
+ * clients that omit the field still work.
+ */
+function parseMode(value: unknown): PermissionMode | null {
+  if (value === undefined || value === null) return 'plan';
   if (
     value === 'default' ||
     value === 'acceptEdits' ||
@@ -604,7 +643,13 @@ function parseMode(value: unknown): PermissionMode {
   ) {
     return value;
   }
-  return 'plan';
+  return null;
+}
+
+function isStringArray(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) && value.every((v): v is string => typeof v === 'string')
+  );
 }
 
 function parseStringArray(value: unknown): readonly string[] {

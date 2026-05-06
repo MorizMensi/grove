@@ -34,7 +34,7 @@ const TOOL_ICON: Record<string, string> = {
         <grove-chat-status-badge [status]="event().status"></grove-chat-status-badge>
       </header>
       <p class="summary">{{ event().summary }}</p>
-      @if (event().snippet) {
+      @if (event().snippet && shouldShowSnippet()) {
         <div class="snippet-frame">
           <pre class="snippet">{{ event().snippet }}</pre>
         </div>
@@ -128,6 +128,23 @@ const TOOL_ICON: Record<string, string> = {
     `,
   ],
 })
+/**
+ * Tools that get a snippet card per spec §"Tool card anatomy"
+ * line 1410: "shown only for `Bash`, `Grep`, `Glob`, `WebFetch`,
+ * `WebSearch`, errors". Successful Read/Edit/Write/MultiEdit etc.
+ * stay summary-only — without the gate the reducer's stringified
+ * tool_result content lit up *every* tool card (a successful Read
+ * showed a 12em window of file contents, which the spec calls out
+ * as the wrong default).
+ */
+const SNIPPET_TOOLS: ReadonlySet<string> = new Set([
+  'Bash',
+  'Grep',
+  'Glob',
+  'WebFetch',
+  'WebSearch',
+]);
+
 export class EventToolComponent {
   readonly event = input.required<ToolCardEvent>();
 
@@ -135,6 +152,15 @@ export class EventToolComponent {
     const name = this.event().toolName.split('(')[0];
     return TOOL_ICON[name] ?? '⚙';
   });
+
+  protected readonly shouldShowSnippet = computed<boolean>(() => {
+    const ev = this.event();
+    if (ev.status === 'error') return true;
+    /* Match `Bash(*)`/`Bash(git:*)` plus the bare `Bash` form. */
+    const baseName = ev.toolName.split('(')[0];
+    return SNIPPET_TOOLS.has(baseName);
+  });
+
   protected elapsedLabel(): string | null {
     const ms = this.event().elapsedMs;
     if (ms === undefined) return null;
