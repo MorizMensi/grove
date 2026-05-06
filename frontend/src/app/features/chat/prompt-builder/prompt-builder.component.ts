@@ -12,6 +12,7 @@ import {
 
 import { PresetPaletteComponent } from './preset-palette.component';
 import { PromptCanvasComponent } from './prompt-canvas.component';
+import { assemblePrompt } from './assemble-prompt';
 import { RoleBarComponent } from '../prompt-atoms/role-bar.component';
 import { RunButtonComponent } from '../prompt-atoms/run-button.component';
 import { PromptPreviewComponent } from '../prompt-atoms/prompt-preview.component';
@@ -19,6 +20,7 @@ import { BlocksStore } from '../state/blocks.store';
 import { DEFAULT_ROLE_ID } from '../state/roles.builtin';
 import { RolesStore } from '../state/roles.store';
 import { DraftsStore } from '../state/drafts.store';
+import { CapabilitiesService } from '../../../core/services/capabilities.service';
 import type {
   BlockSource,
   PermissionMode,
@@ -122,8 +124,8 @@ let counter = 1000;
           </button>
           <grove-chat-run-button
             label="Run"
-            [disabled]="canvas().length === 0"
-            [disabledReason]="canvas().length === 0 ? 'Empty prompt' : null"
+            [disabled]="runDisabledReason() !== null"
+            [disabledReason]="runDisabledReasonText()"
             (run)="onRunClick()"
           ></grove-chat-run-button>
         </div>
@@ -209,6 +211,7 @@ export class PromptBuilderComponent implements OnInit {
   private readonly rolesStore = inject(RolesStore);
   private readonly blocksStore = inject(BlocksStore);
   private readonly draftsStore = inject(DraftsStore);
+  private readonly capabilitiesService = inject(CapabilitiesService);
 
   readonly initialCanvas = input<readonly PlacedBlock[]>([]);
   readonly initialRoleId = input<string>(DEFAULT_ROLE_ID);
@@ -287,6 +290,41 @@ export class PromptBuilderComponent implements OnInit {
   protected readonly activeRole = computed(() =>
     this.roles().find((r) => r.id === this.activeRoleId()) ?? null,
   );
+
+  /**
+   * Spec §"Run button" line 1295-1297: disabled when assembled length
+   * is 0, no cwd, or --allow-chat is absent. Reason flows through to
+   * the title= tooltip on the button so the user understands why the
+   * primary action is unavailable.
+   */
+  protected readonly runDisabledReason = computed<
+    'no-capability' | 'no-cwd' | 'empty' | null
+  >(() => {
+    if (!this.capabilitiesService.capabilities().supports.chat) {
+      return 'no-capability';
+    }
+    if (this.cwd().trim().length === 0) return 'no-cwd';
+    const assembled = assemblePrompt(
+      this.activeRole(),
+      this.canvas(),
+      /* tail */ '',
+    );
+    if (assembled.length === 0) return 'empty';
+    return null;
+  });
+
+  protected readonly runDisabledReasonText = computed<string | null>(() => {
+    switch (this.runDisabledReason()) {
+      case 'no-capability':
+        return '`--allow-chat` not enabled';
+      case 'no-cwd':
+        return 'Pick a working directory first';
+      case 'empty':
+        return 'Empty prompt';
+      default:
+        return null;
+    }
+  });
 
   protected onRoleChange(role: Role): void {
     this.activeRoleId.set(role.id);
