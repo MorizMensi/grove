@@ -26,6 +26,11 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Chat: the prompt-builder now adopts the server's default cwd as soon
+  as `GET /api/chat/cwds` resolves, instead of staying on `(none)` until
+  the user clicks the picker. Drafts for that cwd are loaded
+  automatically on adoption, and switching to a cwd from an empty
+  starting state no longer wipes whatever the user had already typed.
 - Chat clarifying-question modal now matches design §1611 / §1555
   / §1410 polish points: each card carries `role="group"` plus a
   spec-shaped `Question N of M: <question>` aria-label so screen

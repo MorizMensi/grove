@@ -463,6 +463,19 @@ export class PromptBuilderComponent implements OnInit {
       };
       this.draftsStore.set(cwd, draft);
     });
+
+    /* Lazy adoption: `initialCwd` is fed by the chat-drawer's async
+     * `listCwds()` call, so it's empty at first paint. Once the real
+     * default arrives, take it — but only if the user hasn't picked
+     * a cwd themselves in the meantime. */
+    effect(() => {
+      const incoming = this.initialCwd();
+      if (incoming.length === 0) return;
+      if (this.cwd().length > 0) return;
+      this.cwd.set(incoming);
+      const draft = this.draftsStore.get(incoming);
+      if (draft) this.hydrateFromDraft(draft);
+    });
   }
 
   ngOnInit(): void {
@@ -541,14 +554,16 @@ export class PromptBuilderComponent implements OnInit {
 
   protected onCwdChange(cwd: string): void {
     if (cwd === this.cwd()) return;
+    const prev = this.cwd();
     this.cwd.set(cwd);
     this.cwdChange.emit(cwd);
-    /* Switching cwd swaps drafts: rehydrate from the new cwd's draft
-     * (or fall back to the role's defaults if there isn't one). */
+    /* Switching cwd swaps drafts: rehydrate from the new cwd's draft.
+     * If we're just adopting a cwd for the first time (prev empty),
+     * keep whatever the user has typed so far instead of wiping it. */
     const draft = this.draftsStore.get(cwd);
     if (draft) {
       this.hydrateFromDraft(draft);
-    } else {
+    } else if (prev.length > 0) {
       this.canvas.set([]);
       this.modeOverridden.set(false);
       this.toolsOverridden.set(false);
