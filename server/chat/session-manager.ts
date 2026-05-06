@@ -52,6 +52,20 @@ export interface SessionFrame {
   /** SSE event name; absent → default 'message' frame. */
   event?: string;
   data: unknown;
+  /**
+   * Monotonic per-session sequence number, assigned by the manager at
+   * emit time. The chat router writes it as the SSE `id:` field so
+   * EventSource sets `lastEventId` automatically; on reconnect the
+   * client's `Last-Event-ID` header lets the router replay only frames
+   * with `seq > lastEventId`.
+   *
+   * Stable across `trimHistoryToCap` drops — the counter never rolls
+   * back, so a 50 MB rolling buffer that drops old frames still gives
+   * a client with a stale Last-Event-ID a coherent resume (it gets the
+   * oldest *retained* frame onwards; the gap is real but the seq
+   * numbers don't lie).
+   */
+  seq?: number;
 }
 
 /** Subset of `child_process.ChildProcess` we actually use. Lets tests
@@ -124,6 +138,8 @@ interface InternalSession {
   emitter: EventEmitter;
   history: SessionFrame[];
   bytesBuffered: number;
+  /** Next seq to stamp onto an emitted frame. Starts at 1. */
+  nextSeq: number;
   child: ChildProcessLike;
   /** Total wall-clock timer; cleared on natural exit / abort. */
   wallTimer: NodeJS.Timeout | null;
@@ -267,6 +283,7 @@ export class SessionManager {
       emitter,
       history: [],
       bytesBuffered: 0,
+      nextSeq: 1,
       child,
       wallTimer: null,
       abortTimers: [],
@@ -418,10 +435,11 @@ export class SessionManager {
     frame: SessionFrame,
     addedBytes: number = byteLengthOf(JSON.stringify(frame.data)),
   ): void {
-    session.history.push(frame);
+    const stamped: SessionFrame = { ...frame, seq: session.nextSeq++ };
+    session.history.push(stamped);
     session.bytesBuffered += addedBytes;
     this.trimHistoryToCap(session);
-    session.emitter.emit('frame', frame);
+    session.emitter.emit('frame', stamped);
   }
 
   private trimHistoryToCap(session: InternalSession): void {

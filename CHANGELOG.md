@@ -9,6 +9,19 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `GET /api/chat/sessions/:id/stream` now honors the standard SSE
+  `Last-Event-ID` request header so a tab-close + reopen on a
+  long-running session resumes from the last frame the client
+  received instead of replaying the full history. Every frame
+  emitted by the session manager carries a monotonic per-session
+  sequence number, written as the SSE `id:` line so the browser
+  populates `lastEventId` on its own. A missing or malformed header
+  still replays everything (the original behavior). The seq counter
+  is stable across the 50 MB rolling-buffer drop, so even when older
+  frames have been evicted the resume is coherent.
+
 ### Changed
 
 - `POST /api/chat/sessions/:id/answer` now uses the spec's

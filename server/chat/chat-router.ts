@@ -163,6 +163,8 @@ interface SseEvent {
   /** SSE event name; absent → defaults to "message". */
   event?: string;
   data: unknown;
+  /** Monotonic id used to populate the SSE `id:` line when present. */
+  seq?: number;
 }
 
 function openSse(res: Response): void {
@@ -175,8 +177,24 @@ function openSse(res: Response): void {
 }
 
 function writeSseEvent(res: Response, ev: SseEvent): void {
+  /* `id:` first per SSE convention; the browser's EventSource records
+   * it as `lastEventId` regardless of whether the event was named or
+   * default-`message`. Resume on reconnect uses this. */
+  if (ev.seq !== undefined) res.write(`id: ${ev.seq}\n`);
   if (ev.event) res.write(`event: ${ev.event}\n`);
   res.write(`data: ${JSON.stringify(ev.data)}\n\n`);
+}
+
+/**
+ * Parse the SSE `Last-Event-ID` header into a numeric checkpoint.
+ * Returns `null` when absent, malformed, or non-numeric — caller
+ * should treat that as "no checkpoint" and replay everything.
+ */
+function parseLastEventId(headerValue: unknown): number | null {
+  if (typeof headerValue !== 'string') return null;
+  if (headerValue.length === 0) return null;
+  const n = Number(headerValue);
+  return Number.isFinite(n) ? n : null;
 }
 
 /* ── Mock JSONL fixture ─────────────────────────────────────────── */
@@ -398,7 +416,21 @@ function installRealHandlers(router: Router, options: RealOptions): void {
     }
 
     openSse(res);
-    for (const frame of session.history) writeSseEvent(res, frame);
+
+    /* Last-Event-ID resume per spec §"HTTP surface" / line 367. The
+     * client's checkpoint is the highest seq it received before the
+     * disconnect; we replay only frames whose seq is strictly greater.
+     * A missing/invalid header replays the whole history (the original
+     * behavior, preserved when the client opens a fresh stream). */
+    const since = parseLastEventId(req.headers['last-event-id']);
+    for (const frame of session.history) {
+      if (
+        since !== null &&
+        frame.seq !== undefined &&
+        frame.seq <= since
+      ) continue;
+      writeSseEvent(res, frame);
+    }
 
     if (session.meta.status === 'done' || session.meta.status === 'aborted' ||
         session.meta.status === 'error' || session.meta.status === 'timeout') {

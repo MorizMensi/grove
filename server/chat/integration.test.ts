@@ -109,16 +109,24 @@ async function spin(options: SpinOptions = {}): Promise<Harness> {
 interface SseFrame {
   event?: string;
   data: unknown;
+  /** SSE `id:` line as a number (when set by the server). */
+  id?: number;
 }
 
 /** Parse SSE chunks into frames. Stops when the response stream
- * ends or `until(frames)` returns true. */
+ * ends or `until(frames)` returns true. Optional `lastEventId` is
+ * sent as the standard SSE resume header. */
 async function readSse(
   url: string,
   origin: string,
   until: (frames: readonly SseFrame[]) => boolean = () => false,
+  lastEventId?: number | string,
 ): Promise<SseFrame[]> {
-  const res = await fetch(url, { headers: { origin } });
+  const headers: Record<string, string> = { origin };
+  if (lastEventId !== undefined) {
+    headers['last-event-id'] = String(lastEventId);
+  }
+  const res = await fetch(url, { headers });
   assert.equal(res.status, 200);
   const body = res.body;
   if (!body) throw new Error('no body');
@@ -146,14 +154,20 @@ async function readSse(
 
 function parseSseBlock(block: string): SseFrame | null {
   let event: string | undefined;
+  let id: number | undefined;
   let data = '';
   for (const line of block.split('\n')) {
     if (line.startsWith('event: ')) event = line.slice('event: '.length);
-    else if (line.startsWith('data: ')) data += line.slice('data: '.length);
+    else if (line.startsWith('id: ')) {
+      const n = Number(line.slice('id: '.length));
+      if (Number.isFinite(n)) id = n;
+    } else if (line.startsWith('data: ')) data += line.slice('data: '.length);
   }
   if (!data) return null;
   try {
-    return { event, data: JSON.parse(data) };
+    const frame: SseFrame = { event, data: JSON.parse(data) };
+    if (id !== undefined) frame.id = id;
+    return frame;
   } catch {
     return null;
   }
@@ -395,6 +409,109 @@ test('end-to-end: non-zero exit reports status:error', async () => {
     const status = frames.find((f) => f.event === 'status');
     assert.ok(status);
     assert.equal((status!.data as { state: string }).state, 'error');
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: stream emits monotonic SSE id: per spec line 367', async () => {
+  const h = await spin({ fakeMode: 'quick' });
+  try {
+    const startRes = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      blocks: [],
+      body: 'go',
+    });
+    const { sessionId } = (await startRes.json()) as { sessionId: string };
+
+    const frames = await readSse(
+      `${h.url}/api/chat/sessions/${sessionId}/stream`,
+      h.origin,
+    );
+
+    /* Every frame should carry an SSE id: numeric and strictly
+     * increasing per session. */
+    assert.ok(frames.length > 0);
+    let prev = 0;
+    for (const f of frames) {
+      assert.equal(typeof f.id, 'number', `frame missing id: ${JSON.stringify(f)}`);
+      assert.ok((f.id ?? 0) > prev, `seq must increase: ${prev} → ${f.id}`);
+      prev = f.id ?? 0;
+    }
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: Last-Event-ID resumes after the checkpoint', async () => {
+  const h = await spin({ fakeMode: 'quick' });
+  try {
+    const startRes = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      blocks: [],
+      body: 'go',
+    });
+    const { sessionId } = (await startRes.json()) as { sessionId: string };
+
+    /* First connect: drain the stream completely so every emitted
+     * frame is in `session.history` with its assigned seq. */
+    const allFrames = await readSse(
+      `${h.url}/api/chat/sessions/${sessionId}/stream`,
+      h.origin,
+    );
+    assert.ok(allFrames.length >= 3, `need at least 3 frames; got ${allFrames.length}`);
+
+    /* Pick a mid-stream checkpoint and reconnect. The resumed stream
+     * must contain only frames with id strictly greater than the
+     * checkpoint, in original order. */
+    const half = Math.floor(allFrames.length / 2);
+    const checkpoint = allFrames[half].id;
+    assert.equal(typeof checkpoint, 'number');
+
+    const tail = await readSse(
+      `${h.url}/api/chat/sessions/${sessionId}/stream`,
+      h.origin,
+      undefined,
+      checkpoint,
+    );
+    const expected = allFrames.slice(half + 1).map((f) => f.id);
+    const actual = tail.map((f) => f.id);
+    assert.deepEqual(actual, expected);
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: missing or malformed Last-Event-ID replays history', async () => {
+  const h = await spin({ fakeMode: 'quick' });
+  try {
+    const startRes = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      blocks: [],
+      body: 'go',
+    });
+    const { sessionId } = (await startRes.json()) as { sessionId: string };
+
+    const baseline = await readSse(
+      `${h.url}/api/chat/sessions/${sessionId}/stream`,
+      h.origin,
+    );
+    /* `not-a-number` must be treated as "no checkpoint" so a confused
+     * client that never received a real id still gets a coherent
+     * replay rather than an empty stream. */
+    const reReplay = await readSse(
+      `${h.url}/api/chat/sessions/${sessionId}/stream`,
+      h.origin,
+      undefined,
+      'not-a-number',
+    );
+    assert.equal(reReplay.length, baseline.length);
   } finally {
     await h.close();
   }
