@@ -112,7 +112,10 @@ const WIDTH_KEY = 'grove.chat.drawerWidth';
               <i class="bi bi-x-lg" aria-hidden="true"></i>
             </button>
           </header>
-          <div class="body active">
+          <div
+            class="body active"
+            [style.--dock-h.px]="dockHeight()"
+          >
             <div class="history">
               @if (mode() === 'empty') {
                 <div class="empty-pane">
@@ -134,6 +137,14 @@ const WIDTH_KEY = 'grove.chat.drawerWidth';
                 ></grove-chat-run-view>
               }
             </div>
+            <button
+              type="button"
+              class="row-splitter"
+              aria-label="Resize prompt area"
+              aria-orientation="horizontal"
+              (mousedown)="onDockResizeStart($event)"
+              (keydown)="onDockResizeKey($event)"
+            ></button>
             <div class="dock">
               <grove-chat-prompt-builder
                 [initialRoleId]="'plan'"
@@ -240,8 +251,7 @@ const WIDTH_KEY = 'grove.chat.drawerWidth';
       }
       .body.active {
         display: grid;
-        grid-template-rows: minmax(120px, 1fr) auto;
-        gap: var(--space-3);
+        grid-template-rows: minmax(120px, 1fr) 6px var(--dock-h, 360px);
         padding: var(--space-3) var(--space-4);
         overflow: hidden;
       }
@@ -249,11 +259,25 @@ const WIDTH_KEY = 'grove.chat.drawerWidth';
         min-height: 0;
         overflow-y: auto;
       }
+      .row-splitter {
+        appearance: none;
+        background: transparent;
+        border: 0;
+        padding: 0;
+        height: 6px;
+        cursor: ns-resize;
+        border-top: 1px solid var(--color-border-default);
+        border-bottom: 1px solid transparent;
+      }
+      .row-splitter:hover,
+      .row-splitter:focus-visible {
+        background: var(--color-border-focus);
+        opacity: 0.4;
+        outline: none;
+      }
       .dock {
         min-height: 0;
-        height: clamp(280px, 45vh, 520px);
-        border-top: 1px solid var(--color-border-default);
-        padding-top: var(--space-3);
+        padding-top: var(--space-2);
         display: flex;
       }
       .dock > grove-chat-prompt-builder {
@@ -298,6 +322,7 @@ export class ChatDrawerComponent {
   protected readonly activeSessionId = this.drawerStore.activeSessionId;
 
   protected readonly width = signal<number>(this.readWidth());
+  protected readonly dockHeight = this.drawerStore.dockHeight;
 
   protected readonly sessions = signal<readonly ChatSessionSummary[]>([]);
   protected readonly cwds = signal<readonly string[]>([]);
@@ -440,6 +465,33 @@ export class ChatDrawerComponent {
 
   protected onNewRun(): void {
     this.drawerStore.startNewRun();
+  }
+
+  protected onDockResizeStart(event: MouseEvent): void {
+    event.preventDefault();
+    const startY = event.clientY;
+    const startHeight = this.dockHeight();
+    const onMove = (e: MouseEvent) => {
+      const delta = startY - e.clientY;
+      this.drawerStore.setDockHeight(startHeight + delta);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
+  protected onDockResizeKey(event: KeyboardEvent): void {
+    const step = event.shiftKey ? 64 : 16;
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.drawerStore.setDockHeight(this.dockHeight() + step);
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      this.drawerStore.setDockHeight(this.dockHeight() - step);
+    }
   }
 
   protected onResizeStart(event: MouseEvent): void {

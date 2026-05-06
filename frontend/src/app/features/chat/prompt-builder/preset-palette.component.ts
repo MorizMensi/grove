@@ -90,10 +90,10 @@ const CATEGORY_LABEL: Record<BlockCategory, string> = {
         color: var(--color-text-muted);
       }
       .row {
-        display: flex;
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: 1fr;
         gap: var(--space-2);
-        align-items: flex-start;
+        align-items: stretch;
       }
       .add-context {
         appearance: none;

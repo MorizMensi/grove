@@ -57,7 +57,11 @@ let counter = 1000;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="builder" [class.palette-collapsed]="paletteCollapsed()">
+    <div
+      class="builder"
+      [class.palette-collapsed]="paletteCollapsed()"
+      [style.--palette-w.px]="paletteWidth()"
+    >
       <grove-chat-role-bar
         class="role"
         [roles]="roles()"
@@ -124,6 +128,17 @@ let counter = 1000;
         </footer>
       </section>
 
+      @if (!paletteCollapsed()) {
+        <button
+          type="button"
+          class="col-splitter"
+          aria-label="Resize preset palette"
+          aria-orientation="vertical"
+          (mousedown)="onColResizeStart($event)"
+          (keydown)="onColResizeKey($event)"
+        ></button>
+      }
+
       <aside class="palette" [attr.aria-label]="'Preset palette'">
         <header class="palette-hd">
           @if (!paletteCollapsed()) {
@@ -178,25 +193,35 @@ let counter = 1000;
       }
       .builder {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(200px, 260px);
+        grid-template-columns: minmax(0, 1fr) 6px var(--palette-w, 280px);
         grid-template-rows: auto minmax(0, 1fr);
         grid-template-areas:
-          'role role'
-          'composer palette';
-        gap: var(--space-3);
+          'role role role'
+          'composer split palette';
+        gap: var(--space-2);
         height: 100%;
         min-height: 0;
       }
       .builder.palette-collapsed {
-        grid-template-columns: minmax(0, 1fr) 40px;
-      }
-      @media (max-width: 720px) {
-        .builder,
-        .builder.palette-collapsed {
-          grid-template-columns: minmax(0, 1fr) 40px;
-        }
+        grid-template-columns: minmax(0, 1fr) 0 40px;
       }
       .role { grid-area: role; }
+      .col-splitter {
+        grid-area: split;
+        appearance: none;
+        background: transparent;
+        border: 0;
+        padding: 0;
+        cursor: ew-resize;
+        align-self: stretch;
+        border-left: 1px solid var(--color-border-default);
+      }
+      .col-splitter:hover,
+      .col-splitter:focus-visible {
+        background: var(--color-border-focus);
+        opacity: 0.4;
+        outline: none;
+      }
       .composer {
         grid-area: composer;
         display: flex;
@@ -213,7 +238,6 @@ let counter = 1000;
         gap: var(--space-2);
         min-width: 0;
         min-height: 0;
-        border-left: 1px solid var(--color-border-default);
         padding-left: var(--space-3);
         overflow: hidden;
       }
@@ -353,9 +377,37 @@ export class PromptBuilderComponent implements OnInit {
   private readonly capabilitiesService = inject(CapabilitiesService);
   private readonly drawerStore = inject(ChatDrawerStore);
   protected readonly paletteCollapsed = this.drawerStore.paletteCollapsed;
+  protected readonly paletteWidth = this.drawerStore.paletteWidth;
 
   protected onTogglePalette(): void {
     this.drawerStore.setPaletteCollapsed(!this.paletteCollapsed());
+  }
+
+  protected onColResizeStart(event: MouseEvent): void {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = this.paletteWidth();
+    const onMove = (e: MouseEvent) => {
+      const delta = startX - e.clientX;
+      this.drawerStore.setPaletteWidth(startWidth + delta);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
+  protected onColResizeKey(event: KeyboardEvent): void {
+    const step = event.shiftKey ? 64 : 16;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.drawerStore.setPaletteWidth(this.paletteWidth() + step);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      this.drawerStore.setPaletteWidth(this.paletteWidth() - step);
+    }
   }
 
   readonly initialCanvas = input<readonly PlacedBlock[]>([]);
