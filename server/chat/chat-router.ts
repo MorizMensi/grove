@@ -439,8 +439,16 @@ function installRealHandlers(router: Router, options: RealOptions): void {
      * client's checkpoint is the highest seq it received before the
      * disconnect; we replay only frames whose seq is strictly greater.
      * A missing/invalid header replays the whole history (the original
-     * behavior, preserved when the client opens a fresh stream). */
-    const since = parseLastEventId(req.headers['last-event-id']);
+     * behavior, preserved when the client opens a fresh stream).
+     *
+     * Browsers don't expose a way to set the `Last-Event-ID` header
+     * on EventSource for a deliberate reopen — only the auto-reconnect
+     * path sends it. The `?lastEventId=N` query mirror lets the SPA
+     * resume across an Observable resubscribe (route change,
+     * navigate-away-and-back). Header wins when both are present. */
+    const headerSince = parseLastEventId(req.headers['last-event-id']);
+    const querySince = parseLastEventId(req.query['lastEventId']);
+    const since = headerSince ?? querySince;
     for (const frame of session.history) {
       if (
         since !== null &&
@@ -548,6 +556,18 @@ function installRealHandlers(router: Router, options: RealOptions): void {
     if (!session) {
       res.status(404).json({ error: 'not-found' });
       return;
+    }
+    /* Spec §"Wire flow end-to-end" edge case 3: if a question is in
+     * flight when abort hits, resolve it with `{cancelled: true}`
+     * first so the agent's `ask_user` tool call returns cleanly
+     * rather than hanging until SIGTERM kills the child. The bridge
+     * write is synchronous on the unix socket, so the answer frame
+     * is on the wire before the SIGINT signal is delivered. */
+    const bridge = bridges.get(id);
+    if (bridge?.isConnected()) {
+      for (const qid of bridge.pendingQuestionIds()) {
+        bridge.answer(qid, { answers: {}, cancelled: true });
+      }
     }
     /* Don't await — the abort chain can take up to sigkillAfterMs and
      * the caller doesn't need to block. The status frame is emitted

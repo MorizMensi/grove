@@ -59,6 +59,14 @@ export interface AskBridge {
   answer(qid: string, result: unknown): boolean;
   /** Whether a child is currently registered + connected. */
   readonly isConnected: () => boolean;
+  /**
+   * Snapshot of question ids the bridge has emitted but hasn't seen
+   * a matching answer for yet. Used by `/abort` to resolve any
+   * pending `ask_user` tool call with `{cancelled: true}` before
+   * triggering the SIGINT chain (spec §"Wire flow end-to-end" edge
+   * case 3).
+   */
+  pendingQuestionIds(): readonly string[];
   /** Tear down: close the server, unlink the socket, drop the dir. */
   close(): Promise<void>;
 }
@@ -90,6 +98,10 @@ export async function createAskBridge(
   const registeredPromise = new Promise<string>((resolve) => {
     resolveRegistered = resolve;
   });
+  /* In-flight question ids — added on each `question` frame the
+   * MCP child sends, removed when `answer()` forwards a matching
+   * answer frame (or when the bridge is told to cancel them). */
+  const pending = new Set<string>();
 
   const server: Server = createServer((conn: Socket) => {
     const framer = wrapJsonlStream(conn);
@@ -117,7 +129,9 @@ export async function createAskBridge(
         return;
       }
       if (kind === 'question' && typeof frame['id'] === 'string') {
-        events.emit('question', frame['id'], frame['payload']);
+        const qid = frame['id'];
+        pending.add(qid);
+        events.emit('question', qid, frame['payload']);
         return;
       }
     });
@@ -147,9 +161,12 @@ export async function createAskBridge(
     },
     answer(qid: string, result: unknown): boolean {
       if (!activeFramer) return false;
-      return activeFramer.send({ kind: 'answer', id: qid, result });
+      const sent = activeFramer.send({ kind: 'answer', id: qid, result });
+      if (sent) pending.delete(qid);
+      return sent;
     },
     isConnected: () => activeFramer !== null,
+    pendingQuestionIds: () => Array.from(pending),
     async close(): Promise<void> {
       if (closed) return;
       closed = true;

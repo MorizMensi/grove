@@ -147,6 +147,53 @@ test('answer returns false when no child is connected', async () => {
   }
 });
 
+/* ── pending question tracking ────────────────────────────────── */
+
+test('pendingQuestionIds reports unanswered question frames', async () => {
+  const bridge = await createAskBridge({ sessionId: 's-1' });
+  try {
+    const child = await connectChild(bridge.socketPath);
+    child.framer.send({ kind: 'register', sessionId: 's-1' });
+    await bridge.registered;
+
+    assert.deepEqual(bridge.pendingQuestionIds(), []);
+    child.framer.send({ kind: 'question', id: 'q-1', payload: {} });
+    child.framer.send({ kind: 'question', id: 'q-2', payload: {} });
+    await tick(20);
+    assert.deepEqual(bridge.pendingQuestionIds().sort(), ['q-1', 'q-2']);
+    child.close();
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('answer() removes the question id from pendingQuestionIds', async () => {
+  const bridge = await createAskBridge({ sessionId: 's-1' });
+  try {
+    const child = await connectChild(bridge.socketPath);
+    child.framer.send({ kind: 'register', sessionId: 's-1' });
+    await bridge.registered;
+
+    child.framer.send({ kind: 'question', id: 'q-1', payload: {} });
+    child.framer.send({ kind: 'question', id: 'q-2', payload: {} });
+    await tick(20);
+
+    bridge.answer('q-1', { answers: { 'hi?': 'yo' } });
+    await tick(20);
+    assert.deepEqual(bridge.pendingQuestionIds(), ['q-2']);
+
+    /* Cancellation path: spec §"Wire flow end-to-end" edge case 3 —
+     * /abort delivers `{cancelled:true}` for every pending qid before
+     * the SIGINT chain fires. */
+    bridge.answer('q-2', { answers: {}, cancelled: true });
+    await tick(20);
+    assert.deepEqual(bridge.pendingQuestionIds(), []);
+    child.close();
+  } finally {
+    await bridge.close();
+  }
+});
+
 /* ── close-and-reopen of the child connection ────────────────── */
 
 test('bridge survives a child disconnect + reconnect', async () => {
