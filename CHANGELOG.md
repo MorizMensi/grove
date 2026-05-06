@@ -35,6 +35,17 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Chat: `GET /api/chat/cwds` no longer 403s the SPA's drawer-open
+  fetch. The endpoint was mounted behind the chat router's blanket
+  `csrfOrigin` middleware, which rejects requests whose `Origin`
+  header doesn't match `Host` — but Angular `HttpClient`'s XHR
+  does not attach `Origin` to same-origin GETs, so the legitimate
+  SPA hit was the only thing the gate ever blocked. Same-origin
+  policy already prevents cross-origin attackers from reading a
+  JSON response; the response itself is just the configured
+  `--chat-root` paths. The `csrfOrigin` gate stays on the
+  state-changing POST routes and on `/sessions` / SSE reads (which
+  do leak project file content).
 - Chat: typing in a free-form prompt block no longer reverses the
   letters. The free-form block's autofocus pulse now runs once in
   `ngAfterViewInit` instead of on every `OnChanges`, so the caret is

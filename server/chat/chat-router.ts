@@ -237,10 +237,26 @@ export function chatRouter(options: ChatRouterOptions): Router {
    * even unknown sub-paths under `/api/chat/*` 404 when chat is off. */
   router.use(requireChat(allowChat));
 
+  /* ── GET /api/chat/cwds ──────────────────────────────────────────
+   * Mounted BEFORE csrfOrigin because Angular HttpClient's
+   * XMLHttpRequest does not attach an `Origin` header to same-origin
+   * GETs (the SPA hits this endpoint on every drawer-open) and an
+   * Origin/Host comparison is moot for unauthenticated reads of
+   * server-side configuration anyway: same-origin policy blocks any
+   * cross-origin attacker from reading the response, so the check
+   * only ever rejected the legitimate SPA. The response is just the
+   * configured `--chat-root` paths — no project file content, no
+   * session output. */
+  router.get('/cwds', (_req, res) => {
+    const cwds = options.cwdAllowlist?.roots ?? [];
+    res.json({ cwds, default: options.defaultCwd ?? cwds[0] ?? '' });
+  });
+
   /* Origin === Host on every state-changing route. We apply it at the
-   * router level for read routes too — there is no "safe" GET on the
-   * chat surface; sessions, streams and logs all expose project file
-   * content the requester just asked claude to read. */
+   * router level for read routes too — sessions, streams and logs
+   * expose project file content the requester just asked claude to
+   * read, so we keep the belt-and-braces gate there. /cwds above is
+   * exempt — see its block comment. */
   router.use(csrfOrigin);
 
   if (options.sessionManager && options.jsonlLog) {
@@ -252,12 +268,6 @@ export function chatRouter(options: ChatRouterOptions): Router {
   } else {
     installMockHandlers(router, options);
   }
-
-  /* ── GET /api/chat/cwds ──────────────────────────────────────── */
-  router.get('/cwds', (_req, res) => {
-    const cwds = options.cwdAllowlist?.roots ?? [];
-    res.json({ cwds, default: options.defaultCwd ?? cwds[0] ?? '' });
-  });
 
   return router;
 }
