@@ -38,6 +38,7 @@
   ],
   "scripts": {
     "check:sandbox": "node scripts/check-sandbox-invariant.mjs",
+    "check:chat-isolation": "node scripts/check-chat-atom-isolation.mjs",
     "build:frontend": "cd frontend && npx ng build --configuration production",
     "build:server": "tsc -p tsconfig.json",
     "build": "npm run build:frontend && npm run build:server",
@@ -46,7 +47,7 @@
     "test:server": "node --test --import tsx 'server/**/*.test.ts'",
     "test:frontend": "npm --prefix frontend test",
     "test": "npm run test:server && npm run test:frontend",
-    "prepublishOnly": "npm run check:sandbox && npm run build:all"
+    "prepublishOnly": "npm run check:sandbox && npm run check:chat-isolation && npm run build:all"
   },
   "dependencies": {
     "express": "^5.1.0",
