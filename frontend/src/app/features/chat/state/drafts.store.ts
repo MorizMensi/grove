@@ -49,6 +49,18 @@ export class DraftsStore {
     writeJson(KEY, {});
   }
 
+  /** Replace the entire draft map. Used by the import flow when the
+   *  user picks "replace" mode; the merge / dry-run paths build the
+   *  combined map upstream and call this with the final state. */
+  replaceAll(drafts: Record<string, PromptSpec>): void {
+    const filtered: DraftMap = {};
+    for (const [k, v] of Object.entries(drafts)) {
+      if (isPromptSpecShape(v)) filtered[k] = v;
+    }
+    this._drafts.set(filtered);
+    writeJson(KEY, filtered);
+  }
+
   private mutate(fn: (map: DraftMap) => DraftMap): void {
     const next = fn(this._drafts());
     this._drafts.set(next);

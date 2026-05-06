@@ -18,6 +18,7 @@ import { SessionListComponent } from './session-list/session-list.component';
 import { ChatService } from '../../core/services/chat.service';
 import { assemblePrompt } from './prompt-builder/assemble-prompt';
 import { RolesStore } from './state/roles.store';
+import { ChatStorageModalComponent } from './chat-storage-modal.component';
 import type {
   AskUserOutput,
   ChatSessionSummary,
@@ -53,6 +54,7 @@ type DemoMode = 'live' | 'replay' | 'empty';
     SessionListComponent,
     PromptBuilderComponent,
     RunViewComponent,
+    ChatStorageModalComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -66,9 +68,23 @@ type DemoMode = 'live' | 'replay' | 'empty';
         </a>
         <div class="topbar-actions">
           <a class="link" [routerLink]="['/chat']">Reset</a>
+          <button
+            type="button"
+            class="link"
+            (click)="storageOpen.set(true)"
+            title="Export or import roles, blocks, and drafts"
+          >
+            Backup
+          </button>
           <app-theme-switcher></app-theme-switcher>
         </div>
       </header>
+
+      @if (storageOpen()) {
+        <grove-chat-storage-modal
+          (close)="storageOpen.set(false)"
+        ></grove-chat-storage-modal>
+      }
 
       <div class="grid">
         <grove-chat-session-list
@@ -169,6 +185,11 @@ type DemoMode = 'live' | 'replay' | 'empty';
         color: var(--color-text-link);
         text-decoration: none;
         font-size: var(--font-size-sm);
+        background: transparent;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+        font: inherit;
       }
       .link:hover {
         text-decoration: underline;
@@ -241,6 +262,8 @@ export class ChatShellComponent {
   private readonly chatService = inject(ChatService);
   private readonly rolesStore = inject(RolesStore);
   private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly storageOpen = signal<boolean>(false);
 
   protected readonly sessions = signal<readonly ChatSessionSummary[]>([]);
   protected readonly cwds = signal<readonly string[]>([]);
