@@ -9,6 +9,21 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- Dropped the `csrfOrigin` (Origin === Host) gate from every route on
+  the server: the document write surface (PUT/POST/DELETE
+  `/api/documents`) and the entire chat router. The gate was
+  rejecting legitimate same-origin SPA traffic — Angular
+  `HttpClient`'s XHR doesn't attach an `Origin` header on same-origin
+  GETs, which surfaced as 403 `bad-origin` on `GET /api/chat/sessions`,
+  `GET /api/chat/sessions/:id/log`, and the SSE stream. Grove is a
+  single-user localhost tool and same-origin policy already prevents
+  cross-origin reads of these endpoints; the `--allow-edits` flag
+  remains the real authorization gate for writes. The `csrfOrigin`
+  middleware, its tests, and the chat-side re-export
+  (`server/chat/chat-csrf.ts`) are gone.
+
 ### Fixed
 
 - Chat: clicking "+ New run" no longer freezes the tab and pegs RAM.

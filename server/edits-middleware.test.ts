@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import { csrfOrigin, requireEdits } from './edits-middleware.js';
+import { requireEdits } from './edits-middleware.js';
 
 interface Harness {
   url: string;
@@ -61,72 +61,3 @@ test('requireEdits on → passes through', async () => {
   }
 });
 
-test('csrfOrigin matching Origin → passes', async () => {
-  const h = await spin((app) => {
-    app.put('/x', csrfOrigin, (_req, res) => {
-      res.json({ ok: true });
-    });
-  });
-  try {
-    const r = await fetch(`${h.url}/x`, {
-      method: 'PUT',
-      headers: { origin: h.url },
-    });
-    assert.equal(r.status, 200);
-  } finally {
-    await h.close();
-  }
-});
-
-test('csrfOrigin mismatching Origin → 403 bad-origin', async () => {
-  const h = await spin((app) => {
-    app.put('/x', csrfOrigin, (_req, res) => {
-      res.json({ ok: true });
-    });
-  });
-  try {
-    const r = await fetch(`${h.url}/x`, {
-      method: 'PUT',
-      headers: { origin: 'http://evil.example' },
-    });
-    assert.equal(r.status, 403);
-    assert.deepEqual(await r.json(), { error: 'bad-origin' });
-  } finally {
-    await h.close();
-  }
-});
-
-test('csrfOrigin missing Origin → 403 bad-origin', async () => {
-  const h = await spin((app) => {
-    app.put('/x', csrfOrigin, (_req, res) => {
-      res.json({ ok: true });
-    });
-  });
-  try {
-    // fetch() from Node doesn't set an Origin on server-to-server PUTs, so
-    // this exercises the "no Origin" rejection path directly.
-    const r = await fetch(`${h.url}/x`, { method: 'PUT' });
-    assert.equal(r.status, 403);
-    assert.deepEqual(await r.json(), { error: 'bad-origin' });
-  } finally {
-    await h.close();
-  }
-});
-
-test('csrfOrigin unparseable Origin → 403 bad-origin', async () => {
-  const h = await spin((app) => {
-    app.put('/x', csrfOrigin, (_req, res) => {
-      res.json({ ok: true });
-    });
-  });
-  try {
-    const r = await fetch(`${h.url}/x`, {
-      method: 'PUT',
-      headers: { origin: 'not a url' },
-    });
-    assert.equal(r.status, 403);
-    assert.deepEqual(await r.json(), { error: 'bad-origin' });
-  } finally {
-    await h.close();
-  }
-});

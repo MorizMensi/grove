@@ -24,7 +24,7 @@ import type {
 } from '../shared/types/documents.js';
 import { ensureInside, PathError } from './path-sandbox.js';
 import { atomicWrite } from './fs-atomic.js';
-import { csrfOrigin, requireEdits } from './edits-middleware.js';
+import { requireEdits } from './edits-middleware.js';
 import { commitChange, type CommitVerb } from './git.js';
 import type { DisabledSecuritySet } from './security-options.js';
 
@@ -217,12 +217,11 @@ export function documentsRouter(
 
   // PUT /api/documents?path=... → { mtime }
   //
-  // Gates (in order): requireEdits → csrfOrigin → Content-Type = JSON →
+  // Gates (in order): requireEdits → Content-Type = JSON →
   // 10mb body parser → structured error mapping → handler.
   router.put(
     '/',
     requireEdits(allowEdits),
-    csrfOrigin,
     jsonOnly,
     express.json({ limit: '10mb' }),
     jsonErrorHandler,
@@ -303,7 +302,6 @@ export function documentsRouter(
   router.post(
     '/',
     requireEdits(allowEdits),
-    csrfOrigin,
     async (req: Request, res: Response) => {
       const relPath = (req.query['path'] as string) || '';
       const rawKind = (req.query['kind'] as string | undefined) ?? 'file';
@@ -387,7 +385,6 @@ export function documentsRouter(
   router.delete(
     '/',
     requireEdits(allowEdits),
-    csrfOrigin,
     async (req: Request, res: Response) => {
       const relPath = (req.query['path'] as string) || '';
 

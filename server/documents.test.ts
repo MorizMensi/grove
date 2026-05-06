@@ -108,29 +108,6 @@ test('PUT without --allow-edits → 403 edits-disabled', async () => {
   }
 });
 
-test('PUT with bad Origin → 403 bad-origin', async () => {
-  const h = await spin({ allowEdits: true });
-  try {
-    const filePath = join(h.docs, 'note.md');
-    await writeFile(filePath, 'old');
-    const s = await stat(filePath);
-    const r = await fetch(`${h.baseUrl}/api/documents?path=note.md`, {
-      method: 'PUT',
-      headers: {
-        'content-type': 'application/json',
-        origin: 'http://evil.example',
-        'if-unmodified-since': String(s.mtimeMs),
-      },
-      body: JSON.stringify({ content: 'new' }),
-    });
-    assert.equal(r.status, 403);
-    assert.deepEqual(await r.json(), { error: 'bad-origin' });
-    assert.equal(await readFile(filePath, 'utf8'), 'old');
-  } finally {
-    await h.close();
-  }
-});
-
 test('PUT without JSON content-type → 415', async () => {
   const h = await spin({ allowEdits: true });
   try {
@@ -421,20 +398,6 @@ test('POST without --allow-edits → 403 edits-disabled', async () => {
   }
 });
 
-test('POST with bad Origin → 403 bad-origin', async () => {
-  const h = await spin({ allowEdits: true });
-  try {
-    const r = await fetch(`${h.baseUrl}/api/documents?path=x.md`, {
-      method: 'POST',
-      headers: { origin: 'http://evil.example' },
-    });
-    assert.equal(r.status, 403);
-    assert.deepEqual(await r.json(), { error: 'bad-origin' });
-  } finally {
-    await h.close();
-  }
-});
-
 test('POST existing target → 409 exists', async () => {
   const h = await spin({ allowEdits: true });
   try {
@@ -616,22 +579,6 @@ test('DELETE without --allow-edits → 403 edits-disabled', async () => {
     });
     assert.equal(r.status, 403);
     assert.deepEqual(await r.json(), { error: 'edits-disabled' });
-    assert.equal(await readFile(join(h.docs, 'keep.md'), 'utf8'), 'keep');
-  } finally {
-    await h.close();
-  }
-});
-
-test('DELETE with bad Origin → 403 bad-origin', async () => {
-  const h = await spin({ allowEdits: true });
-  try {
-    await writeFile(join(h.docs, 'keep.md'), 'keep');
-    const r = await fetch(`${h.baseUrl}/api/documents?path=keep.md`, {
-      method: 'DELETE',
-      headers: { origin: 'http://evil.example' },
-    });
-    assert.equal(r.status, 403);
-    assert.deepEqual(await r.json(), { error: 'bad-origin' });
     assert.equal(await readFile(join(h.docs, 'keep.md'), 'utf8'), 'keep');
   } finally {
     await h.close();
