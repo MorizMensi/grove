@@ -2,6 +2,7 @@ import {
   AfterViewInit,
   ChangeDetectionStrategy,
   Component,
+  effect,
   ElementRef,
   inject,
   input,
@@ -56,12 +57,12 @@ import { splitOnDoubleNewline } from './freeform-split';
       <textarea
         #textarea
         class="body"
-        [value]="body()"
         [readOnly]="readonly()"
         rows="2"
         placeholder="free-form thought…"
         aria-label="Free-form prompt block"
         (input)="onInput($event)"
+        (blur)="onBlur($event)"
         (keydown)="onTextareaKeydown($event)"
       ></textarea>
 
@@ -156,13 +157,18 @@ import { splitOnDoubleNewline } from './freeform-split';
         appearance: none;
         background: transparent;
         border: 0;
+        box-sizing: border-box;
         color: var(--color-freeform-text);
         font-family: inherit;
         font-size: var(--font-size-base);
         line-height: 1.5;
-        min-height: 1.5em;
+        /* Auto-resized in JS. resize:none disables manual drag,
+         * overflow-y:hidden prevents an internal scrollbar from
+         * fighting the JS height calculation. */
+        min-height: 3em;
+        overflow-y: hidden;
         padding: var(--space-1) 0;
-        resize: vertical;
+        resize: none;
         width: 100%;
       }
       .body:focus-visible {
@@ -232,6 +238,29 @@ export class FreeformBlockComponent implements AfterViewInit {
   protected readonly lifted = signal(false);
   protected readonly fadingIn = signal(false);
 
+  /** Last body we emitted to the parent; used to skip no-op emits on
+   *  blur and to detect external resets in the sync effect. */
+  private lastEmittedBody = '';
+
+  constructor() {
+    /* External body resets (draft hydration, splitFreeformAt's
+     * "above" half, mergeFreeformInto, etc.) write through to the
+     * textarea — but only when the user is not actively typing in
+     * it. While focused, the textarea is the source of truth; the
+     * parent's stale `body` input does not push back into the DOM
+     * and clobber the user's caret. */
+    effect(() => {
+      const next = this.body();
+      const ta = this.textareaRef()?.nativeElement;
+      if (!ta) return;
+      if (document.activeElement === ta) return;
+      if (ta.value === next) return;
+      ta.value = next;
+      this.lastEmittedBody = next;
+      this.autoResize();
+    });
+  }
+
   ngAfterViewInit(): void {
     /* One-shot setup. Both `autofocus` and `justSplit` are pulses
      * the parent fires the moment this block is created; if we
@@ -239,6 +268,12 @@ export class FreeformBlockComponent implements AfterViewInit {
      * implementation), each keystroke would call `focus()` again
      * and slam the caret back to position 0, producing the
      * "letters typed in reverse" bug. */
+    const ta = this.textareaRef()?.nativeElement;
+    if (ta) {
+      ta.value = this.body();
+      this.lastEmittedBody = this.body();
+      this.autoResize();
+    }
     if (this.justSplit()) {
       this.fadingIn.set(true);
       setTimeout(() => this.fadingIn.set(false), 250);
@@ -257,7 +292,18 @@ export class FreeformBlockComponent implements AfterViewInit {
     ta.setSelectionRange(pos, pos);
   }
 
-  protected onInput(ev: Event): void {
+  protected onInput(_ev: Event): void {
+    /* User-typing path: never emit. Holding the body inside the
+     * textarea while focused keeps each keystroke from round-tripping
+     * through the parent's canvas signal (which would re-render this
+     * block and disrupt the caret). The split / bodyChange emits
+     * happen on blur instead — see `onBlur`. */
+    if (this.readonly()) return;
+    this.autoResize();
+  }
+
+  protected onBlur(ev: FocusEvent): void {
+    if (this.readonly()) return;
     const ta = ev.target as HTMLTextAreaElement;
     const next = ta.value;
     const split = splitOnDoubleNewline(next);
@@ -265,7 +311,10 @@ export class FreeformBlockComponent implements AfterViewInit {
       this.split.emit(split);
       return;
     }
-    this.bodyChange.emit(next);
+    if (next !== this.lastEmittedBody) {
+      this.lastEmittedBody = next;
+      this.bodyChange.emit(next);
+    }
   }
 
   protected onTextareaKeydown(ev: KeyboardEvent): void {
@@ -276,9 +325,25 @@ export class FreeformBlockComponent implements AfterViewInit {
       ta.selectionStart === 0 &&
       ta.selectionEnd === 0
     ) {
+      /* Sync the latest typed text up to the parent before merging,
+       * otherwise mergeFreeformInto would join the predecessor with
+       * a stale body. */
+      if (ta.value !== this.lastEmittedBody) {
+        this.lastEmittedBody = ta.value;
+        this.bodyChange.emit(ta.value);
+      }
       this.mergeWithPrev.emit();
       ev.preventDefault();
     }
+  }
+
+  private autoResize(): void {
+    const ta = this.textareaRef()?.nativeElement;
+    if (!ta) return;
+    /* Reset to `auto` first so scrollHeight reflects the natural
+     * content height, not the last clamp we set. */
+    ta.style.height = 'auto';
+    ta.style.height = `${ta.scrollHeight}px`;
   }
 
   protected onDragStart(ev: DragEvent): void {

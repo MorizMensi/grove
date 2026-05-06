@@ -11,6 +11,15 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Chat: free-form prompt blocks are now uncontrolled while focused
+  and only sync to the canvas on blur. Each keystroke just resizes
+  the textarea (the height grows with the content, no fixed `rows`
+  cap and no manual resize handle); the splitter check on `\n\n`
+  runs once when focus leaves the block instead of after every
+  character. The block's `bodyChange` / `split` outputs therefore
+  fire much less often, which keeps the prompt-builder from
+  re-rendering on every keystroke and lets long blocks expand to
+  fit their content.
 - Chat is now hosted in a slide-over drawer opened from a chat
   button next to the help (`?`) button in the document shell
   header, instead of a separate `/chat` route. The drawer first
