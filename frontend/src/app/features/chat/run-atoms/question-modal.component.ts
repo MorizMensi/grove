@@ -15,6 +15,7 @@ import { FormsModule } from '@angular/forms';
 import { ModalComponent } from '../../../shared/modal/modal.component';
 import { MdNodeComponent } from '../../../shared/doclang/md-node.component';
 import { sanitizePreviewMarkdown } from './sanitize-preview-markdown';
+import { QuestionRecallService } from './question-recall.service';
 import type {
   AskUserOutput,
   QuestionEvent,
@@ -27,6 +28,11 @@ interface CardState {
    *  §"The modal" — "always present, never gated"; non-empty content
    *  is what counts as "type-row engaged" for submission. */
   typed: string;
+  /** True when the card was pre-filled from a prior answer to the
+   *  same question text in the same session. Drives the
+   *  bi-arrow-counterclockwise indicator next to the engaged
+   *  option(s) per spec §"The modal — Recall". */
+  recalled: boolean;
 }
 
 @Component({
@@ -100,7 +106,16 @@ interface CardState {
                           }
                         </span>
                         <span class="opt-body">
-                          <span class="opt-label">{{ opt.label }}</span>
+                          <span class="opt-label">
+                            {{ opt.label }}
+                            @if (cards()[i].recalled && isSelected(i, opt.label)) {
+                              <i
+                                class="bi bi-arrow-counterclockwise recall"
+                                title="Pre-filled from earlier in this session"
+                                aria-label="Pre-filled from earlier in this session"
+                              ></i>
+                            }
+                          </span>
                           <span class="opt-desc">{{ opt.description }}</span>
                         </span>
                         <span class="kbd">{{ j + 1 }}</span>
@@ -122,7 +137,16 @@ interface CardState {
                         }
                       </span>
                       <span class="opt-body">
-                        <span class="opt-label">Type something</span>
+                        <span class="opt-label">
+                          Type something
+                          @if (cards()[i].recalled && typeActive(i)) {
+                            <i
+                              class="bi bi-arrow-counterclockwise recall"
+                              title="Pre-filled from earlier in this session"
+                              aria-label="Pre-filled from earlier in this session"
+                            ></i>
+                          }
+                        </span>
                         <span class="opt-desc">
                           Free-form answer (the model never sees this row).
                         </span>
@@ -451,6 +475,11 @@ interface CardState {
       .opt-type.engaged .dot {
         color: var(--color-border-focus);
       }
+      .recall {
+        margin-left: var(--space-1);
+        color: var(--color-text-muted);
+        font-size: var(--font-size-xs);
+      }
       .confirm-cancel {
         background: var(--color-warning-bg);
       }
@@ -470,6 +499,7 @@ interface CardState {
 })
 export class QuestionModalComponent implements OnInit {
   private readonly hostRef: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly recallService = inject(QuestionRecallService);
 
   readonly event = input.required<QuestionEvent>();
   readonly sessionId = input<string>('');
@@ -506,10 +536,39 @@ export class QuestionModalComponent implements OnInit {
   protected readonly confirmingCancel = signal<boolean>(false);
 
   ngOnInit(): void {
-    const initial = this.event().payload.map<CardState>(() => ({
-      selected: new Set<string>(),
-      typed: '',
-    }));
+    const sid = this.sessionId();
+    const initial = this.event().payload.map<CardState>((q) => {
+      const prior = this.recallService.recall(sid, q.question);
+      if (prior === undefined) {
+        return { selected: new Set<string>(), typed: '', recalled: false };
+      }
+      const optionLabels = new Set(q.options.map((o) => o.label));
+      if (Array.isArray(prior)) {
+        /* multi-select: radio labels go into `selected`; anything that
+         * isn't a known option label was a "Type something" answer. */
+        const selected = new Set<string>();
+        let typed = '';
+        for (const item of prior) {
+          if (optionLabels.has(item)) selected.add(item);
+          else typed = item;
+        }
+        return { selected, typed, recalled: true };
+      }
+      /* single string: matches an option label → radio pick;
+       * otherwise it was typed text. */
+      if (typeof prior === 'string' && optionLabels.has(prior)) {
+        return {
+          selected: new Set([prior]),
+          typed: '',
+          recalled: true,
+        };
+      }
+      return {
+        selected: new Set<string>(),
+        typed: typeof prior === 'string' ? prior : '',
+        recalled: true,
+      };
+    });
     this.cards.set(initial);
     this.previewFocus.set(this.event().payload.map(() => undefined));
   }
@@ -616,6 +675,9 @@ export class QuestionModalComponent implements OnInit {
         out[q.question] = typed ?? selected[0] ?? '';
       }
     });
+    /* Record before emitting so a follow-up question with the same
+     * text in the same session sees the answer immediately. */
+    this.recallService.remember(this.sessionId(), out);
     this.answer.emit({ answers: out });
   }
 
