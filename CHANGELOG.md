@@ -26,6 +26,12 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Chat: typing in a free-form prompt block no longer reverses the
+  letters. The free-form block's autofocus pulse now runs once in
+  `ngAfterViewInit` instead of on every `OnChanges`, so the caret is
+  no longer reset to position 0 after each keystroke. The parent
+  shell also clears the `pendingFocusId` signal once consumed so the
+  autofocus input doesn't stay latched.
 - Chat: the prompt-builder now adopts the server's default cwd as soon
   as `GET /api/chat/cwds` resolves, instead of staying on `(none)` until
   the user clicks the picker. Drafts for that cwd are loaded

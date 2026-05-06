@@ -672,8 +672,12 @@ export class PromptBuilderComponent implements OnInit {
     this.canvas.update((c) =>
       splitFreeformAt(c, { ...payload, newId }),
     );
-    /* Pulse focus on the new block after the next render. */
+    /* Pulse focus on the new block, then clear so the autofocus
+     * input doesn't stay latched on (the freeform-block consumes
+     * it once in ngAfterViewInit; clearing keeps the signal
+     * semantically one-shot). */
     this.pendingFocusId.set(newId);
+    setTimeout(() => this.pendingFocusId.set(null));
   }
 
   protected onMergeWithPrev(payload: { instanceId: string }): void {
@@ -691,6 +695,8 @@ export class PromptBuilderComponent implements OnInit {
     };
     this.canvas.update((c) => [...c, placed]);
     this.pendingFocusId.set(id);
+    /* See onSplit. */
+    setTimeout(() => this.pendingFocusId.set(null));
   }
 
   protected onContextPathChange(payload: {

@@ -1,10 +1,10 @@
 import {
+  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   ElementRef,
   inject,
   input,
-  OnChanges,
   output,
   signal,
   viewChild,
@@ -201,7 +201,7 @@ import { splitOnDoubleNewline } from './freeform-split';
     `,
   ],
 })
-export class FreeformBlockComponent implements OnChanges {
+export class FreeformBlockComponent implements AfterViewInit {
   readonly body = input<string>('');
   readonly readonly = input<boolean>(false);
   readonly autofocus = input<boolean>(false);
@@ -232,15 +232,19 @@ export class FreeformBlockComponent implements OnChanges {
   protected readonly lifted = signal(false);
   protected readonly fadingIn = signal(false);
 
-  ngOnChanges(): void {
+  ngAfterViewInit(): void {
+    /* One-shot setup. Both `autofocus` and `justSplit` are pulses
+     * the parent fires the moment this block is created; if we
+     * re-ran them on every input change (the previous OnChanges
+     * implementation), each keystroke would call `focus()` again
+     * and slam the caret back to position 0, producing the
+     * "letters typed in reverse" bug. */
     if (this.justSplit()) {
       this.fadingIn.set(true);
-      /* Drop the class after the animation runs; subsequent renders
-       * with justSplit=true will re-trigger because we set false here. */
       setTimeout(() => this.fadingIn.set(false), 250);
     }
     if (this.autofocus()) {
-      queueMicrotask(() => this.focus());
+      queueMicrotask(() => this.focus(this.body().length));
     }
   }
 
