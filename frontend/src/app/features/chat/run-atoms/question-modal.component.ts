@@ -347,7 +347,9 @@ interface CardState {
         border: 1px solid var(--color-border-muted);
         border-radius: var(--radius-md);
         padding: var(--space-3);
-        max-height: 16em;
+        /* Spec §"Visual styling" / "Preview pane" row: live-modal
+         * pane is 24em; the inline historical card uses 16em. */
+        max-height: 24em;
         overflow: auto;
       }
       .preview pre {
