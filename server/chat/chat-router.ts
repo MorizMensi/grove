@@ -354,8 +354,20 @@ function installRealHandlers(router: Router, options: RealOptions): void {
 
       /* Reserve an id first so the per-session ask-bridge socket and
        * mcp-config tmpfile can be keyed to the canonical id BEFORE
-       * spawn (claude needs the mcp-config path baked into argv). */
-      const sid = sessionManager.reserveId();
+       * spawn (claude needs the mcp-config path baked into argv).
+       * The reservation itself enforces the concurrency cap so
+       * concurrent /sessions requests can't hold N reservations
+       * before any of them reaches spawn(). */
+      let sid: string;
+      try {
+        sid = sessionManager.reserveId();
+      } catch (err) {
+        if (err instanceof TooManyConcurrentError) {
+          res.status(429).json({ error: 'too-many-concurrent' });
+          return;
+        }
+        throw err;
+      }
       let context: SessionContext | undefined;
       try {
         if (options.sessionContextFactory) {

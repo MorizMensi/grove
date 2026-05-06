@@ -198,6 +198,18 @@ export class SessionManager {
     return n;
   }
 
+  /**
+   * Total slots currently in use: live sessions + reservations that
+   * haven't yet been turned into spawns. Reservations count because
+   * the chat-router's per-session context factory (ask-bridge socket
+   * + mcp-config tmpfile) is async, so under load four concurrent
+   * POST /sessions can all hold reservations before any reaches
+   * `spawn()`. Counting reservations here closes that race.
+   */
+  get reservedAndRunning(): number {
+    return this.running + this.reserved.size;
+  }
+
   list(): readonly ManagedSession[] {
     return Array.from(this.sessions.values()).map((s) => this.toManaged(s));
   }
@@ -213,10 +225,20 @@ export class SessionManager {
    * be created with the canonical id before `spawn()` runs (claude
    * needs the mcp-config in argv, which is built from the SpawnRequest).
    *
+   * Throws `TooManyConcurrentError` when the slot count (live +
+   * already-reserved) is already at the cap. The router catches and
+   * returns 429 before doing the async context-factory work.
+   *
    * The caller MUST follow up with either `spawn(req, { id })` or
    * `releaseId(id)`.
    */
   reserveId(): string {
+    if (this.reservedAndRunning >= this.opts.maxConcurrent) {
+      throw new TooManyConcurrentError(
+        this.reservedAndRunning,
+        this.opts.maxConcurrent,
+      );
+    }
     const id = this.allocateId();
     this.reserved.add(id);
     return id;
