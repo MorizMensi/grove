@@ -572,6 +572,95 @@ test('end-to-end: Last-Event-ID resumes after the checkpoint', async () => {
   }
 });
 
+test('end-to-end: ?lastEventId query mirror resumes after the checkpoint', async () => {
+  /* Browsers don't expose a way to set the `Last-Event-ID` header on
+   * EventSource for a deliberate reopen — only the auto-reconnect
+   * path sends it. The SPA sends the captured checkpoint as a query
+   * param instead so an Observable resubscribe (route change,
+   * navigate-away-and-back) still resumes from where it left off. */
+  const h = await spin({ fakeMode: 'quick' });
+  try {
+    const startRes = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      allowedTools: ['Read'],
+      prompt: 'go',
+    });
+    const { sessionId } = (await startRes.json()) as { sessionId: string };
+
+    const allFrames = await readSse(
+      `${h.url}/api/chat/sessions/${sessionId}/stream`,
+      h.origin,
+    );
+    assert.ok(allFrames.length >= 3);
+    const half = Math.floor(allFrames.length / 2);
+    const checkpoint = allFrames[half].id;
+    assert.equal(typeof checkpoint, 'number');
+
+    /* Drive the resume via the query param this time, NOT the header. */
+    const tailRes = await fetch(
+      `${h.url}/api/chat/sessions/${sessionId}/stream?lastEventId=${checkpoint}`,
+      { headers: { origin: h.origin } },
+    );
+    assert.equal(tailRes.status, 200);
+    const tailBuf = await tailRes.text();
+    /* Parse the SSE response into frames. */
+    const tailFrames = tailBuf
+      .split('\n\n')
+      .map((b) => parseSseBlock(b))
+      .filter((f): f is SseFrame => f !== null);
+    const expected = allFrames.slice(half + 1).map((f) => f.id);
+    const actual = tailFrames.map((f) => f.id);
+    assert.deepEqual(actual, expected);
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: header wins when both Last-Event-ID and query are present', async () => {
+  const h = await spin({ fakeMode: 'quick' });
+  try {
+    const startRes = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      allowedTools: ['Read'],
+      prompt: 'go',
+    });
+    const { sessionId } = (await startRes.json()) as { sessionId: string };
+
+    const allFrames = await readSse(
+      `${h.url}/api/chat/sessions/${sessionId}/stream`,
+      h.origin,
+    );
+    assert.ok(allFrames.length >= 3);
+
+    /* Send a stale query and a fresh header — header should win. */
+    const headerCheckpoint = allFrames[allFrames.length - 1].id;
+    const queryCheckpoint = 0;
+    const res = await fetch(
+      `${h.url}/api/chat/sessions/${sessionId}/stream?lastEventId=${queryCheckpoint}`,
+      {
+        headers: {
+          origin: h.origin,
+          'last-event-id': String(headerCheckpoint),
+        },
+      },
+    );
+    const buf = await res.text();
+    const frames = buf
+      .split('\n\n')
+      .map((b) => parseSseBlock(b))
+      .filter((f): f is SseFrame => f !== null);
+    /* Header value > all frame ids → no frames replayed. If query
+     * had won (=0), every frame would replay. */
+    assert.equal(frames.length, 0);
+  } finally {
+    await h.close();
+  }
+});
+
 test('end-to-end: missing or malformed Last-Event-ID replays history', async () => {
   const h = await spin({ fakeMode: 'quick' });
   try {

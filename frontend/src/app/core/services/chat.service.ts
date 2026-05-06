@@ -76,9 +76,25 @@ export class ChatService {
   private esFactory: EventSourceFactory = (url) =>
     new EventSource(url) as unknown as EventSourceLike;
 
+  /**
+   * Per-session checkpoint for SSE resume. Spec §Frontend line 737
+   * promises `streamSession` resumes via `Last-Event-ID`. The browser
+   * EventSource sets the header automatically *only* on its own
+   * auto-reconnect path. A deliberate close + reopen (route change,
+   * navigate-away-and-back) starts a fresh request — we capture the
+   * id from each frame and replay it as `?lastEventId=N` on the next
+   * subscribe so the server can pick up where we left off.
+   */
+  private readonly lastEventIds = new Map<string, string>();
+
   /** Test seam — Karma swaps this for a stub factory. */
   setEventSourceFactory(factory: EventSourceFactory): void {
     this.esFactory = factory;
+  }
+
+  /** Test seam — drop the resume checkpoints (used in beforeEach). */
+  clearResumeState(): void {
+    this.lastEventIds.clear();
   }
 
   /* ── Lifecycle ─────────────────────────────────────────────────── */
@@ -133,19 +149,37 @@ export class ChatService {
   /* ── Streaming ─────────────────────────────────────────────────── */
 
   streamSession(id: string): Observable<ReducerState> {
-    return this.openSse(`/api/chat/sessions/${encodeURIComponent(id)}/stream`);
+    const base = `/api/chat/sessions/${encodeURIComponent(id)}/stream`;
+    const checkpoint = this.lastEventIds.get(id);
+    const url = checkpoint
+      ? `${base}?lastEventId=${encodeURIComponent(checkpoint)}`
+      : base;
+    return this.openSse(url, id);
   }
 
   replaySession(id: string): Observable<ReducerState> {
-    return this.openSse(`/api/chat/sessions/${encodeURIComponent(id)}/log`);
+    /* /log dumps the whole JSONL cache; the file is finite and cheap
+     * to re-read, so resume-from-checkpoint isn't useful here. Pass
+     * an empty session id so the captured lastEventId from a live
+     * stream doesn't bleed across to a replay. */
+    return this.openSse(
+      `/api/chat/sessions/${encodeURIComponent(id)}/log`,
+      '',
+    );
   }
 
   /* ── Helpers ───────────────────────────────────────────────────── */
 
-  private openSse(url: string): Observable<ReducerState> {
+  private openSse(url: string, sessionId: string): Observable<ReducerState> {
     return new Observable<ReducerState>((subscriber) => {
       const es = this.esFactory(url);
       let state: ReducerState = initialState;
+
+      const captureCheckpoint = (ev: MessageEvent): void => {
+        if (sessionId && ev.lastEventId) {
+          this.lastEventIds.set(sessionId, ev.lastEventId);
+        }
+      };
 
       const onFrame = (frame: StreamFrame): void => {
         state = reduce(state, frame);
@@ -153,6 +187,7 @@ export class ChatService {
       };
 
       const messageListener = (ev: MessageEvent): void => {
+        captureCheckpoint(ev);
         try {
           const frame = JSON.parse(ev.data) as StreamFrame;
           onFrame(frame);
@@ -164,6 +199,7 @@ export class ChatService {
       };
 
       const namedListener = (type: 'status' | 'question') => (ev: MessageEvent) => {
+        captureCheckpoint(ev);
         try {
           const data = JSON.parse(ev.data) as Record<string, unknown>;
           onFrame({ type, ...(data as object) } as StreamFrame);

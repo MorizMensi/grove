@@ -202,14 +202,14 @@ interface CardState {
             <button
               type="button"
               class="submit submit-warn"
-              (click)="cancel.emit()"
+              (click)="emitCancelled()"
             >
               Yes, abort
             </button>
           </footer>
         } @else {
           <footer class="ft">
-            <button type="button" class="link" (click)="cancel.emit()">
+            <button type="button" class="link" (click)="emitCancelled()">
               Skip & abort run
             </button>
             <button
@@ -538,11 +538,15 @@ export class QuestionModalComponent
    * The model never sees the {selected, typed} decomposition — for
    * single-select with the "Type something" row engaged, the typed
    * text *is* the answer string; for multi-select the typed text is
-   * appended as an extra string in the array. `cancelled` is set
-   * elsewhere (the `cancel` output); submit() always emits without it.
+   * appended as an extra string in the array.
+   *
+   * The cancellation paths (× / Esc-confirmed / "Skip & abort run" /
+   * backdrop-confirmed / "Yes, abort" footer button) emit through the
+   * same output with `cancelled: true` so the parent forwards a
+   * single coherent answer to the agent. The shell gates the
+   * subsequent SIGINT chain on the `cancelled` flag.
    */
   readonly answer = output<AskUserOutput>();
-  readonly cancel = output<void>();
 
   protected readonly cards = signal<readonly CardState[]>([]);
   protected readonly previewFocus = signal<readonly (string | undefined)[]>([]);
@@ -742,14 +746,28 @@ export class QuestionModalComponent
   /**
    * Close-request entry point. Esc, backdrop click, and × all flow
    * through here. First trigger arms the confirmation state; second
-   * trigger (or the explicit "Yes, abort" button) emits cancel.
+   * trigger (or the explicit "Yes, abort" button) emits a cancelled
+   * answer so the shell can deliver `{cancelled: true}` to the agent
+   * and trigger the SIGINT chain (spec §"Wire flow end-to-end" edge
+   * case 2).
    */
   protected onCloseRequest(): void {
     if (this.confirmingCancel()) {
-      this.cancel.emit();
+      this.emitCancelled();
       return;
     }
     this.confirmingCancel.set(true);
+  }
+
+  /**
+   * Single emit point for every cancel-the-run path. The shell
+   * branches on `answer.cancelled === true` to also issue the abort
+   * RPC; the wire shape mirrors what the agent's MCP tool would
+   * receive on a normal answer, so the model returns from
+   * `ask_user` cleanly.
+   */
+  protected emitCancelled(): void {
+    this.answer.emit({ answers: {}, cancelled: true });
   }
 
   @HostListener('document:keydown', ['$event'])

@@ -386,6 +386,17 @@ export class ChatShellComponent {
     this.chatService
       .answer(id, payload.questionId, payload.answer)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe();
+      .subscribe(() => {
+        /* Spec §"Wire flow end-to-end" edge case 2: a cancelled
+         * answer from the modal is the user's "skip & abort" intent;
+         * after delivering `{cancelled: true}` to the agent we also
+         * trigger the SIGINT chain so the run ends. */
+        if (payload.answer.cancelled === true) {
+          this.chatService
+            .abortSession(id)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe();
+        }
+      });
   }
 }

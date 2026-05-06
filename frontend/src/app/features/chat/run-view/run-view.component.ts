@@ -40,7 +40,6 @@ import type {
           [event]="liveQuestion()!"
           [sessionId]="sessionId()"
           (answer)="onAnswer($event)"
-          (cancel)="onCancelLive()"
         ></grove-chat-question-modal>
       }
     </div>
@@ -85,11 +84,6 @@ export class RunViewComponent {
     if (!q) return;
     this.modalDismissed.set(true);
     this.answered.emit({ questionId: q.id, answer });
-    this.restoreFocusToBadge();
-  }
-
-  protected onCancelLive(): void {
-    this.modalDismissed.set(true);
     this.restoreFocusToBadge();
   }
 

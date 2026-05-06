@@ -27,15 +27,24 @@ class FakeEventSource implements EventSourceLike {
     this.closed = true;
   }
 
-  /** Test helper: simulate a default 'message' event. */
-  push(data: unknown): void {
-    this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(data) }));
+  /** Test helper: simulate a default 'message' event with an optional
+   *  `lastEventId` (the SSE id: line as exposed to the client). */
+  push(data: unknown, lastEventId?: string): void {
+    this.onmessage?.(
+      new MessageEvent('message', {
+        data: JSON.stringify(data),
+        ...(lastEventId !== undefined ? { lastEventId } : {}),
+      }),
+    );
   }
 
   /** Test helper: simulate a named event. */
-  pushNamed(type: string, data: unknown): void {
+  pushNamed(type: string, data: unknown, lastEventId?: string): void {
     const listeners = this.listeners[type] ?? [];
-    const ev = new MessageEvent(type, { data: JSON.stringify(data) });
+    const ev = new MessageEvent(type, {
+      data: JSON.stringify(data),
+      ...(lastEventId !== undefined ? { lastEventId } : {}),
+    });
     for (const l of listeners) l(ev);
   }
 }
@@ -56,6 +65,7 @@ describe('ChatService', () => {
       lastEs = new FakeEventSource(url);
       return lastEs;
     });
+    service.clearResumeState();
   });
 
   afterEach(() => httpMock.verify());
@@ -228,6 +238,54 @@ describe('ChatService', () => {
     expect(lastEs!.closed).toBeFalse();
     sub.unsubscribe();
     expect(lastEs!.closed).toBeTrue();
+  });
+
+  it('streamSession resubscribe carries lastEventId via the ?lastEventId query', () => {
+    /* First subscribe → no checkpoint yet → plain URL. */
+    const sub1 = service.streamSession('s-1').subscribe();
+    expect(lastEs!.url).toBe('/api/chat/sessions/s-1/stream');
+
+    /* Server sends two frames; the second carries SSE id "7". */
+    lastEs!.push({
+      type: 'system',
+      subtype: 'init',
+      cwd: '/work',
+      permissionMode: 'plan',
+    }, '5');
+    lastEs!.push({
+      type: 'assistant',
+      message: { id: 'asst-1', content: [{ type: 'text', text: 'hi' }] },
+    }, '7');
+    sub1.unsubscribe();
+
+    /* Second subscribe to the same session — service appends the
+     * captured checkpoint as a query param so the server resumes
+     * from after frame 7. */
+    service.streamSession('s-1').subscribe();
+    expect(lastEs!.url).toBe('/api/chat/sessions/s-1/stream?lastEventId=7');
+  });
+
+  it('replaySession does not carry over a streamSession checkpoint', () => {
+    /* The /log surface re-reads a finite file; resume-from-checkpoint
+     * is undefined for it. A checkpoint captured from /stream must
+     * not bleed into /log. */
+    const sub1 = service.streamSession('s-1').subscribe();
+    lastEs!.push({ type: 'system', subtype: 'init', cwd: '/w' }, '3');
+    sub1.unsubscribe();
+
+    service.replaySession('s-1').subscribe();
+    expect(lastEs!.url).toBe('/api/chat/sessions/s-1/log');
+  });
+
+  it('streamSession isolates checkpoints per sessionId', () => {
+    const sub1 = service.streamSession('s-1').subscribe();
+    lastEs!.push({ type: 'system', subtype: 'init', cwd: '/w' }, '9');
+    sub1.unsubscribe();
+
+    /* A different session id should still get a clean URL — the s-1
+     * checkpoint must not leak across. */
+    service.streamSession('s-2').subscribe();
+    expect(lastEs!.url).toBe('/api/chat/sessions/s-2/stream');
   });
 
   it('drops malformed frames without erroring out', () => {
