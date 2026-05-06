@@ -78,21 +78,36 @@ export interface ChatRouterOptions {
    */
   mcpConfigPath?: string;
   /**
-   * Per-session ask-bridge factory. When provided, each newly spawned
-   * session gets its own grove-ask bridge: `bridge.onQuestion` is
-   * forwarded onto the session's SSE wire as `event: question`, and
-   * `POST /answer` calls `bridge.answer(qid, answers)` to push the
-   * user's reply back to the running tool call.
+   * Per-session context factory. When provided, every spawn gets its
+   * own grove-ask bridge + `--mcp-config` tmpfile, both keyed to the
+   * session id. The bridge surfaces `event: question` on SSE; the
+   * mcp-config path is forwarded to claude's argv so the spawned
+   * grove-ask MCP child connects to the right socket. Cleanup runs
+   * on session end.
    *
-   * Tests inject a stub factory; production wires `createAskBridge`.
+   * Tests inject a stub factory; production wires
+   * `createAskBridge` + `writeMcpConfig` (see server/index.ts).
    */
-  askBridgeFactory?: AskBridgeFactory;
+  sessionContextFactory?: SessionContextFactory;
 }
 
-/** Per-session bridge factory. The router owns the returned bridge:
- *  it subscribes to questions, forwards answers, and `close()`s the
- *  bridge once the session reaches a terminal state. */
-export type AskBridgeFactory = (sessionId: string) => Promise<AskBridge>;
+/** Everything the router needs to plumb a single chat session's MCP
+ *  surface end-to-end. */
+export interface SessionContext {
+  bridge: AskBridge;
+  /** Absolute path to the per-session `--mcp-config` JSON. */
+  mcpConfigPath: string;
+  /** Idempotent. Closes the bridge and unlinks the mcp-config tmpfile. */
+  cleanup(): Promise<void>;
+}
+
+/** Per-session context factory. The router owns the returned context:
+ *  it subscribes to questions, forwards answers, threads
+ *  `mcpConfigPath` into the spawn argv, and runs `cleanup()` on
+ *  session end. */
+export type SessionContextFactory = (
+  sessionId: string,
+) => Promise<SessionContext>;
 
 /* ── require-chat ───────────────────────────────────────────────── */
 
@@ -241,7 +256,8 @@ function installRealHandlers(router: Router, options: RealOptions): void {
   const { sessionManager, jsonlLog } = options;
   /* One bridge per running session. Populated when the optional
    * factory is set; `POST /answer` reads from this map, and the
-   * `end` listener attached at spawn time deletes + closes. */
+   * `end` listener attached at spawn time deletes + closes both the
+   * bridge and the per-session mcp-config tmpfile via `ctx.cleanup`. */
   const bridges = new Map<string, AskBridge>();
 
   router.post(
@@ -282,6 +298,22 @@ function installRealHandlers(router: Router, options: RealOptions): void {
        * --disallowedTools regardless of what `disallowedTools`
        * contains, so a hostile or careless body cannot re-enable the
        * built-in tool that bypasses our question modal. */
+
+      /* Reserve an id first so the per-session ask-bridge socket and
+       * mcp-config tmpfile can be keyed to the canonical id BEFORE
+       * spawn (claude needs the mcp-config path baked into argv). */
+      const sid = sessionManager.reserveId();
+      let context: SessionContext | undefined;
+      try {
+        if (options.sessionContextFactory) {
+          context = await options.sessionContextFactory(sid);
+        }
+      } catch {
+        sessionManager.releaseId(sid);
+        res.status(500).json({ error: 'context-init-failed' });
+        return;
+      }
+
       const spawnReq: SpawnRequest = {
         prompt,
         mode,
@@ -289,14 +321,17 @@ function installRealHandlers(router: Router, options: RealOptions): void {
         disallowedTools,
         ...(systemPromptAddendum ? { systemPromptAddendum } : {}),
         cwd: realCwd,
-        mcpConfigPath: options.mcpConfigPath ?? '',
+        mcpConfigPath:
+          context?.mcpConfigPath ?? options.mcpConfigPath ?? '',
         role,
       };
 
       let session: ManagedSession;
       try {
-        session = sessionManager.spawn(spawnReq);
+        session = sessionManager.spawn(spawnReq, { id: sid });
       } catch (err) {
+        if (context) await context.cleanup().catch(() => undefined);
+        sessionManager.releaseId(sid);
         if (err instanceof TooManyConcurrentError) {
           res.status(429).json({ error: 'too-many-concurrent' });
           return;
@@ -315,42 +350,22 @@ function installRealHandlers(router: Router, options: RealOptions): void {
         jsonlLog.writeMeta(session.meta).catch(() => undefined);
       });
 
-      /* If a bridge factory is set, create the per-session bridge
-       * and wire its question stream onto the session's SSE wire.
-       * The bridge is created *after* spawn (rather than before)
-       * because the factory may be sync-fast in tests but async-slow
-       * in production (mkdtemp + listen) — the failure mode of a
-       * bridge that never appears is "questions fail to surface",
-       * not "spawn fails", which is the right tradeoff. */
-      if (options.askBridgeFactory) {
-        const factory = options.askBridgeFactory;
-        const sid = session.id;
-        factory(sid)
-          .then((bridge) => {
-            /* Race: session may have already ended between spawn and
-             * here (e.g. a fast `--prompt` that exits before the
-             * bridge is ready). Drop the bridge in that case. */
-            if (sessionManager.get(sid)?.meta.status !== 'running') {
-              bridge.close().catch(() => undefined);
-              return;
-            }
-            bridges.set(sid, bridge);
-            bridge.onQuestion((qid, payload) => {
-              sessionManager.injectFrame(sid, {
-                event: 'question',
-                data: { qid, payload },
-              });
-            });
-            session.emitter.on('end', () => {
-              bridges.delete(sid);
-              bridge.close().catch(() => undefined);
-            });
-          })
-          .catch(() => {
-            /* Bridge creation failed — the session keeps running but
-             * questions can't be relayed. Surface no synthetic error;
-             * the question modal simply never appears. */
+      /* Wire the per-session bridge: forward question frames onto the
+       * SSE wire (via `injectFrame` so they land in history and
+       * survive reconnect) and tear down on session end. */
+      if (context) {
+        const { bridge, cleanup } = context;
+        bridges.set(sid, bridge);
+        bridge.onQuestion((qid, payload) => {
+          sessionManager.injectFrame(sid, {
+            event: 'question',
+            data: { qid, payload },
           });
+        });
+        session.emitter.on('end', () => {
+          bridges.delete(sid);
+          cleanup().catch(() => undefined);
+        });
       }
 
       res.status(201).json({ sessionId: session.id });

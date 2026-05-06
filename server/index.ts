@@ -5,9 +5,14 @@ import { documentsRouter } from './documents.js';
 import { openRouter } from './open.js';
 import { capabilitiesRouter } from './capabilities.js';
 import { createAskBridge } from './chat/ask-bridge.js';
-import { chatRouter, type AskBridgeFactory } from './chat/chat-router.js';
+import {
+  chatRouter,
+  type SessionContext,
+  type SessionContextFactory,
+} from './chat/chat-router.js';
 import { createCwdAllowlist } from './chat/cwd-allowlist.js';
 import { createJsonlLog } from './chat/jsonl-log.js';
+import { writeMcpConfig } from './chat/mcp-config.js';
 import { SessionManager } from './chat/session-manager.js';
 import { CONTENT_URL_PREFIX } from '../shared/content-url.js';
 import type { DisabledSecuritySet } from './security-options.js';
@@ -84,11 +89,28 @@ export function createApp(
     : undefined;
   const chatSessionManager = options.allowChat ? new SessionManager() : undefined;
   const chatJsonlLog = options.allowChat ? createJsonlLog() : undefined;
-  /* One unix socket per session at <tmpdir>/grove-ask-<sid>.sock,
-   * mode 0600. The grove-ask MCP child connects to it via the
-   * --mcp-config env var that Phase 6.10 wires into the spawn argv. */
-  const askBridgeFactory: AskBridgeFactory | undefined = options.allowChat
-    ? (sessionId) => createAskBridge({ sessionId })
+  /* Per-session context: a fresh ask-bridge (unix socket at
+   * <tmpdir>/grove-chat-XXX/grove-ask-<sid>.sock, mode 0600 in 0700
+   * parent dir) and an --mcp-config tmpfile pointing at it. claude
+   * spawns the grove-ask child via this config; the child connects
+   * to the socket and registers, completing the loop. */
+  const sessionContextFactory: SessionContextFactory | undefined = options.allowChat
+    ? async (sessionId) => {
+        const bridge = await createAskBridge({ sessionId });
+        const mcp = await writeMcpConfig({
+          sessionId,
+          socketPath: bridge.socketPath,
+        });
+        const ctx: SessionContext = {
+          bridge,
+          mcpConfigPath: mcp.path,
+          cleanup: async () => {
+            await bridge.close().catch(() => undefined);
+            await mcp.cleanup().catch(() => undefined);
+          },
+        };
+        return ctx;
+      }
     : undefined;
   app.use(
     '/api/chat',
@@ -99,7 +121,7 @@ export function createApp(
       sessionManager: chatSessionManager,
       jsonlLog: chatJsonlLog,
       mcpConfigPath: options.chatMcpConfigPath,
-      ...(askBridgeFactory ? { askBridgeFactory } : {}),
+      ...(sessionContextFactory ? { sessionContextFactory } : {}),
     }),
   );
 

@@ -78,6 +78,24 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
   the on-disk metas; `GET /log` replays the JSONL cache. The
   question-answer route is still mocked — wiring through the
   grove-ask MCP bridge lands in the next phase.
+- Chat clarifying-question modal is now end-to-end live. Each
+  spawned session gets its own grove-ask MCP server (Node child
+  spawned by claude via a per-session `--mcp-config` tmpfile)
+  bridged to Express over a unix socket at
+  `<tmpdir>/grove-chat-XXX/grove-ask-<sid>.sock` (mode 0600 in 0700
+  dir). The model invokes `mcp__grove-ask__ask_user` with the
+  AskUserInput shape (1–4 questions, 12-char header cap, 2–4
+  options); Express surfaces each call as `event: question` on the
+  SSE stream so the live question modal can open. POST
+  `/api/chat/sessions/:id/answer` carries a flat AskUserOutput
+  payload back through the bridge — single-select picks come back
+  as a string, multi-select as `string[]`, and the "Type something"
+  free-text row replaces (single) or appends to (multi) the option
+  set so a user is never trapped by the model's choices. The
+  built-in `AskUserQuestion` tool is unconditionally added to
+  `--disallowedTools` at the runner so the question always flows
+  through the modal. Sockets, mcp-config tmpfiles and parent
+  tmpdirs are cleaned up on session end.
 - Command palette (`Cmd+K` / `Ctrl+K`) lists every keyboard-driven
   action with a fuzzy substring filter. Arrow keys navigate, Enter
   runs, Esc closes. Backed by a central command registry so future

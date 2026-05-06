@@ -138,6 +138,7 @@ interface InternalSession {
 
 export class SessionManager {
   private readonly sessions = new Map<string, InternalSession>();
+  private readonly reserved = new Set<string>();
   private nextId = 1;
   private readonly opts: Required<
     Pick<
@@ -191,12 +192,33 @@ export class SessionManager {
   }
 
   /**
+   * Reserve a session id without yet spawning. Used by the chat-router
+   * so the per-session ask-bridge socket and mcp-config tmpfile can
+   * be created with the canonical id before `spawn()` runs (claude
+   * needs the mcp-config in argv, which is built from the SpawnRequest).
+   *
+   * The caller MUST follow up with either `spawn(req, { id })` or
+   * `releaseId(id)`.
+   */
+  reserveId(): string {
+    const id = this.allocateId();
+    this.reserved.add(id);
+    return id;
+  }
+
+  /** Release a previously reserved id without spawning. Idempotent. */
+  releaseId(id: string): void {
+    this.reserved.delete(id);
+  }
+
+  /**
    * Spawn a new claude session. Throws `TooManyConcurrentError` when
    * the concurrency cap is reached. The caller is expected to map the
    * error to a 429.
    */
-  spawn(req: SpawnRequest): ManagedSession {
+  spawn(req: SpawnRequest, opts?: { id?: string }): ManagedSession {
     if (this.running >= this.opts.maxConcurrent) {
+      if (opts?.id) this.reserved.delete(opts.id);
       throw new TooManyConcurrentError(this.running, this.opts.maxConcurrent);
     }
 
@@ -216,7 +238,8 @@ export class SessionManager {
       },
     );
 
-    const id = this.allocateId();
+    const id = opts?.id ?? this.allocateId();
+    this.reserved.delete(id);
     const child = this.opts.spawnFn(plan.command, plan.argv, {
       cwd: plan.cwd,
       env: plan.env,
@@ -371,7 +394,9 @@ export class SessionManager {
 
   private allocateId(): string {
     let n = this.nextId++;
-    while (this.sessions.has(`s-${n}`)) n = ++this.nextId;
+    while (this.sessions.has(`s-${n}`) || this.reserved.has(`s-${n}`)) {
+      n = ++this.nextId;
+    }
     return `s-${n}`;
   }
 
