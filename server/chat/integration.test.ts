@@ -198,8 +198,7 @@ test('end-to-end: spawn → SSE frames → terminal status', async () => {
       mode: 'plan',
       cwd: h.cwd,
       allowedTools: ['Read'],
-      blocks: [],
-      body: 'go',
+      prompt: 'go',
     });
     assert.equal(startRes.status, 201);
     const start = (await startRes.json()) as { sessionId: string };
@@ -236,8 +235,7 @@ test('end-to-end: abort triggers status:aborted on the live stream', async () =>
       mode: 'plan',
       cwd: h.cwd,
       allowedTools: ['Read'],
-      blocks: [],
-      body: 'go slowly',
+      prompt: 'go slowly',
     });
     const { sessionId } = (await startRes.json()) as { sessionId: string };
 
@@ -275,8 +273,7 @@ test('end-to-end: GET /log replays the JSONL cache after exit', async () => {
       mode: 'plan',
       cwd: h.cwd,
       allowedTools: ['Read'],
-      blocks: [],
-      body: 'go',
+      prompt: 'go',
     });
     const { sessionId } = (await startRes.json()) as { sessionId: string };
 
@@ -317,8 +314,7 @@ test('end-to-end: GET /sessions surfaces the boot-merged meta', async () => {
       mode: 'plan',
       cwd: h.cwd,
       allowedTools: ['Read'],
-      blocks: [],
-      body: 'go',
+      prompt: 'go',
     });
     const { sessionId } = (await startRes.json()) as { sessionId: string };
 
@@ -354,8 +350,7 @@ test('end-to-end: 5th concurrent spawn returns 429', async () => {
         mode: 'plan',
         cwd: h.cwd,
         allowedTools: ['Read'],
-        blocks: [],
-        body: 'go',
+        prompt: 'go',
       });
       assert.equal(r.status, 201);
       const j = (await r.json()) as { sessionId: string };
@@ -366,8 +361,7 @@ test('end-to-end: 5th concurrent spawn returns 429', async () => {
       mode: 'plan',
       cwd: h.cwd,
       allowedTools: ['Read'],
-      blocks: [],
-      body: 'go',
+      prompt: 'go',
     });
     assert.equal(overflow.status, 429);
     const body = (await overflow.json()) as { error: string };
@@ -385,8 +379,7 @@ test('end-to-end: empty allowedTools returns 400 per spec §:408', async () => {
       mode: 'plan',
       cwd: h.cwd,
       allowedTools: [],
-      blocks: [],
-      body: 'go',
+      prompt: 'go',
     });
     assert.equal(r.status, 400);
     const body = (await r.json()) as { error: string };
@@ -403,8 +396,7 @@ test('end-to-end: missing allowedTools also returns 400', async () => {
       role: 'plan',
       mode: 'plan',
       cwd: h.cwd,
-      blocks: [],
-      body: 'go',
+      prompt: 'go',
     });
     assert.equal(r.status, 400);
     const body = (await r.json()) as { error: string };
@@ -422,8 +414,7 @@ test('end-to-end: cwd outside allowlist returns 403', async () => {
       mode: 'plan',
       cwd: '/etc',
       allowedTools: ['Read'],
-      blocks: [],
-      body: 'go',
+      prompt: 'go',
     });
     assert.equal(r.status, 403);
     const body = (await r.json()) as { error: string };
@@ -441,8 +432,7 @@ test('end-to-end: non-zero exit reports status:error', async () => {
       mode: 'plan',
       cwd: h.cwd,
       allowedTools: ['Read'],
-      blocks: [],
-      body: 'go',
+      prompt: 'go',
     });
     const { sessionId } = (await startRes.json()) as { sessionId: string };
     const frames = await readSse(
@@ -465,8 +455,7 @@ test('end-to-end: stream emits monotonic SSE id: per spec line 367', async () =>
       mode: 'plan',
       cwd: h.cwd,
       allowedTools: ['Read'],
-      blocks: [],
-      body: 'go',
+      prompt: 'go',
     });
     const { sessionId } = (await startRes.json()) as { sessionId: string };
 
@@ -497,8 +486,7 @@ test('end-to-end: Last-Event-ID resumes after the checkpoint', async () => {
       mode: 'plan',
       cwd: h.cwd,
       allowedTools: ['Read'],
-      blocks: [],
-      body: 'go',
+      prompt: 'go',
     });
     const { sessionId } = (await startRes.json()) as { sessionId: string };
 
@@ -539,8 +527,7 @@ test('end-to-end: missing or malformed Last-Event-ID replays history', async () 
       mode: 'plan',
       cwd: h.cwd,
       allowedTools: ['Read'],
-      blocks: [],
-      body: 'go',
+      prompt: 'go',
     });
     const { sessionId } = (await startRes.json()) as { sessionId: string };
 
@@ -575,8 +562,7 @@ test('end-to-end: SIGINT-ignoring fake claude escalates to SIGTERM', async () =>
       mode: 'plan',
       cwd: h.cwd,
       allowedTools: ['Read'],
-      blocks: [],
-      body: 'go',
+      prompt: 'go',
     });
     const { sessionId } = (await startRes.json()) as { sessionId: string };
 

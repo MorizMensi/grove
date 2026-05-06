@@ -81,16 +81,44 @@ describe('ChatService', () => {
     expect(captured[0].default).toBe('/a');
   });
 
-  it('startSession POSTs and returns the new sessionId', () => {
+  it('startSession POSTs the assembled wire body and returns the new sessionId', () => {
     let id = '';
-    service.startSession({ role: 'plan', blocks: [] }).subscribe(
-      (r) => (id = r.sessionId),
-    );
+    service
+      .startSession({
+        prompt: 'do the thing',
+        role: 'plan',
+        mode: 'plan',
+        cwd: '/work',
+        allowedTools: ['Read', 'Grep'],
+      })
+      .subscribe((r) => (id = r.sessionId));
     const req = httpMock.expectOne('/api/chat/sessions');
     expect(req.request.method).toBe('POST');
+    expect(req.request.body.prompt).toBe('do the thing');
     expect(req.request.body.role).toBe('plan');
+    expect(req.request.body.mode).toBe('plan');
+    expect(req.request.body.cwd).toBe('/work');
+    expect(req.request.body.allowedTools).toEqual(['Read', 'Grep']);
     req.flush({ sessionId: 'mock-7' });
     expect(id).toBe('mock-7');
+  });
+
+  it('startSession forwards optional disallowedTools + systemPromptAddendum', () => {
+    service
+      .startSession({
+        prompt: 'go',
+        role: 'plan',
+        mode: 'plan',
+        cwd: '/work',
+        allowedTools: ['Read'],
+        disallowedTools: ['Bash'],
+        systemPromptAddendum: 'Be concise.',
+      })
+      .subscribe();
+    const req = httpMock.expectOne('/api/chat/sessions');
+    expect(req.request.body.disallowedTools).toEqual(['Bash']);
+    expect(req.request.body.systemPromptAddendum).toBe('Be concise.');
+    req.flush({ sessionId: 'mock-7' });
   });
 
   it('abortSession POSTs to /abort', () => {

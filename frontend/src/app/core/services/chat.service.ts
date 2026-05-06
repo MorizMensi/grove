@@ -17,7 +17,7 @@ import { Observable, of } from 'rxjs';
 import type {
   AskUserOutput,
   ChatSessionSummary,
-  PromptSpec,
+  PermissionMode,
 } from '@shared/types/chat';
 
 import {
@@ -31,6 +31,23 @@ import {
 
 export interface StartSessionResponse {
   sessionId: string;
+}
+
+/**
+ * The wire body for `POST /api/chat/sessions`. Spec §"HTTP surface"
+ * line 366: `{ prompt, cwd, mode, allowedTools, disallowedTools?,
+ * systemPromptAddendum? }`. The client assembles `prompt` from the
+ * canvas via `assemblePrompt()` before calling here — the service
+ * is intentionally a thin HTTP wrapper, not a state-shaping layer.
+ */
+export interface StartChatRequest {
+  prompt: string;
+  role: string;
+  mode: PermissionMode;
+  cwd: string;
+  allowedTools: readonly string[];
+  disallowedTools?: readonly string[];
+  systemPromptAddendum?: string;
 }
 
 export interface CwdListing {
@@ -66,11 +83,8 @@ export class ChatService {
 
   /* ── Lifecycle ─────────────────────────────────────────────────── */
 
-  startSession(req: PromptSpec): Observable<StartSessionResponse> {
-    return this.http.post<StartSessionResponse>(
-      '/api/chat/sessions',
-      this.toStartBody(req),
-    );
+  startSession(req: StartChatRequest): Observable<StartSessionResponse> {
+    return this.http.post<StartSessionResponse>('/api/chat/sessions', req);
   }
 
   abortSession(id: string): Observable<void> {
@@ -171,16 +185,6 @@ export class ChatService {
     });
   }
 
-  private toStartBody(req: PromptSpec): Record<string, unknown> {
-    return {
-      role: req.role,
-      mode: req.mode,
-      cwd: req.cwd,
-      allowedTools: req.allowedTools,
-      blocks: req.blocks,
-      body: req.body,
-    };
-  }
 }
 
 /* Re-export for consumers that want to consume reducer state directly

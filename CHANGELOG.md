@@ -32,6 +32,15 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `POST /api/chat/sessions` now takes the spec's single `prompt`
+  string field (was `{ blocks, body }` with server-side assembly).
+  The frontend assembles the prompt via the new
+  `assemblePrompt(role, blocks, tail)` helper before posting, matching
+  design §"Assembled prompt" / §"HTTP surface" line 366. The server
+  also enforces the spec's 256 KB prompt size cap explicitly with a
+  400 `prompt-too-large` (was a generic 413 from the body parser).
+  Anyone scripting against `POST /api/chat/sessions` from outside the
+  Grove SPA must now send `{ prompt, role, mode, cwd, allowedTools, … }`.
 - `POST /api/chat/sessions/:id/answer` now uses the spec's
   `{ questionId, answer: AskUserOutput }` body shape (was
   `{ qid, answers }`) and the synthetic `event: question` SSE frame

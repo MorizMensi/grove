@@ -16,10 +16,13 @@ import { PromptBuilderComponent } from './prompt-builder/prompt-builder.componen
 import { RunViewComponent } from './run-view/run-view.component';
 import { SessionListComponent } from './session-list/session-list.component';
 import { ChatService } from '../../core/services/chat.service';
+import { assemblePrompt } from './prompt-builder/assemble-prompt';
+import { RolesStore } from './state/roles.store';
 import { MOCK_CANVAS } from './state/mock-data';
 import type {
   AskUserOutput,
   ChatSessionSummary,
+  PromptSpec,
   QuestionEvent,
   RenderEvent,
   RunHeader,
@@ -86,7 +89,7 @@ type DemoMode = 'live' | 'replay' | 'empty';
             [initialRoleId]="'plan'"
             [cwds]="cwds()"
             [initialCwd]="defaultCwd()"
-            (run)="onRun()"
+            (run)="onRun($event)"
           ></grove-chat-prompt-builder>
         </section>
 
@@ -251,6 +254,7 @@ export class ChatShellComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly chatService = inject(ChatService);
+  private readonly rolesStore = inject(RolesStore);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly initialCanvas = MOCK_CANVAS;
@@ -350,12 +354,28 @@ export class ChatShellComponent {
     this.router.navigate(['/chat']);
   }
 
-  protected onRun(): void {
-    /* Until the prompt-builder hands the assembled spec back, kick off
-     * a placeholder session so the route advances. Phase 4+ wires the
-     * real PromptSpec through. */
+  protected onRun(spec: PromptSpec): void {
+    /* Resolve the role id to its full record so the assembler has the
+     * prefix and the wire body can carry disallowedTools +
+     * systemPromptAddendum. The role on the client is the single
+     * source of truth for those fields per spec §"No server-side
+     * preset registry". */
+    const role = this.rolesStore.roles().find((r) => r.id === spec.role) ?? null;
+    const prompt = assemblePrompt(role, spec.blocks, spec.body ?? '');
     this.chatService
-      .startSession({ role: 'plan', blocks: this.initialCanvas })
+      .startSession({
+        prompt,
+        role: spec.role,
+        mode: spec.mode ?? role?.mode ?? 'plan',
+        cwd: spec.cwd ?? '',
+        allowedTools: spec.allowedTools ?? role?.allowedTools ?? [],
+        ...(role?.disallowedTools && role.disallowedTools.length > 0
+          ? { disallowedTools: role.disallowedTools }
+          : {}),
+        ...(role?.systemPromptAddendum
+          ? { systemPromptAddendum: role.systemPromptAddendum }
+          : {}),
+      })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(({ sessionId }) => this.router.navigate(['/chat', sessionId]));
   }

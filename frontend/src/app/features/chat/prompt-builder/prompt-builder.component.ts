@@ -124,7 +124,7 @@ let counter = 1000;
             label="Run"
             [disabled]="canvas().length === 0"
             [disabledReason]="canvas().length === 0 ? 'Empty prompt' : null"
-            (run)="run.emit({ role: activeRole(), canvas: canvas(), mode: mode(), cwd: cwd() })"
+            (run)="onRunClick()"
           ></grove-chat-run-button>
         </div>
       </footer>
@@ -215,12 +215,13 @@ export class PromptBuilderComponent implements OnInit {
   readonly cwds = input.required<readonly string[]>();
   readonly initialCwd = input<string>('');
 
-  readonly run = output<{
-    role: Role | null;
-    canvas: readonly PlacedBlock[];
-    mode: PermissionMode;
-    cwd: string;
-  }>();
+  /**
+   * Emits the full `PromptSpec` shape (spec §"Two JSON shapes"). The
+   * shell forwards the spec to chat.service after resolving the role
+   * id to a Role record (for prefix + disallowedTools +
+   * systemPromptAddendum) and assembling the prompt string.
+   */
+  readonly run = output<PromptSpec>();
   readonly cwdChange = output<string>();
 
   /** Roles + blocks come from the stores so user-owned records show up. */
@@ -400,6 +401,16 @@ export class PromptBuilderComponent implements OnInit {
     this.canvas.set([]);
     const cwd = this.cwd();
     if (cwd) this.draftsStore.clear(cwd);
+  }
+
+  protected onRunClick(): void {
+    this.run.emit({
+      role: this.activeRoleId(),
+      mode: this.mode(),
+      allowedTools: this.tools(),
+      cwd: this.cwd(),
+      blocks: this.canvas(),
+    });
   }
 
   protected onSplit(payload: {

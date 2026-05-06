@@ -47,7 +47,6 @@ import {
 import type { ChatSession } from './session-types.js';
 import type {
   PermissionMode,
-  PlacedBlock,
   RunHeader,
 } from '../../shared/types/chat.js';
 
@@ -306,8 +305,20 @@ function installRealHandlers(router: Router, options: RealOptions): void {
         typeof body['systemPromptAddendum'] === 'string'
           ? body['systemPromptAddendum']
           : undefined;
-      const blocks = Array.isArray(body['blocks']) ? (body['blocks'] as PlacedBlock[]) : [];
-      const tail = typeof body['body'] === 'string' ? body['body'] : '';
+      /* Spec §"HTTP surface" line 366 + §Security line 1869: the wire
+       * field is `prompt` (a string), already assembled by the client.
+       * Reject when missing or oversized — 256 KB is the hard cap that
+       * also bounds the express.json() limit one layer up, but checking
+       * here gives a clean 'prompt-too-large' over the generic 413. */
+      if (typeof body['prompt'] !== 'string') {
+        res.status(400).json({ error: 'prompt-required' });
+        return;
+      }
+      const prompt = body['prompt'];
+      if (Buffer.byteLength(prompt, 'utf8') > 256 * 1024) {
+        res.status(400).json({ error: 'prompt-too-large' });
+        return;
+      }
 
       let realCwd = cwd;
       if (options.cwdAllowlist && cwd) {
@@ -319,7 +330,6 @@ function installRealHandlers(router: Router, options: RealOptions): void {
         }
       }
 
-      const prompt = assemblePrompt(blocks, tail);
       /* claude-runner unconditionally appends `AskUserQuestion` to
        * --disallowedTools regardless of what `disallowedTools`
        * contains, so a hostile or careless body cannot re-enable the
@@ -563,12 +573,6 @@ function toSummary(meta: ChatSession): { id: string; header: RunHeader } {
       ...(meta.tokensOut !== undefined ? { tokensOut: meta.tokensOut } : {}),
     },
   };
-}
-
-function assemblePrompt(blocks: readonly PlacedBlock[], tail: string): string {
-  const parts = blocks.map((b) => b.body.trim()).filter((s) => s.length > 0);
-  if (tail.trim().length > 0) parts.push(tail.trim());
-  return parts.join('\n\n');
 }
 
 function parseMode(value: unknown): PermissionMode {
