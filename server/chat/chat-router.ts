@@ -293,6 +293,14 @@ function installRealHandlers(router: Router, options: RealOptions): void {
       const mode = parseMode(body['mode']);
       const cwd = typeof body['cwd'] === 'string' ? body['cwd'] : options.defaultCwd ?? '';
       const allowedTools = parseStringArray(body['allowedTools']);
+      /* Spec §:408: "allowedTools is a non-empty array of strings."
+       * Every role needs at least `mcp__grove-ask__ask_user` so an
+       * empty list is misuse — reject before spawning so the user
+       * gets a clear 400 instead of a degenerate run. */
+      if (allowedTools.length === 0) {
+        res.status(400).json({ error: 'allowed-tools-empty' });
+        return;
+      }
       const disallowedTools = parseStringArray(body['disallowedTools']);
       const systemPromptAddendum =
         typeof body['systemPromptAddendum'] === 'string'

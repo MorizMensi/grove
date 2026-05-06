@@ -235,7 +235,7 @@ test('end-to-end: abort triggers status:aborted on the live stream', async () =>
       role: 'plan',
       mode: 'plan',
       cwd: h.cwd,
-      allowedTools: [],
+      allowedTools: ['Read'],
       blocks: [],
       body: 'go slowly',
     });
@@ -274,6 +274,7 @@ test('end-to-end: GET /log replays the JSONL cache after exit', async () => {
       role: 'plan',
       mode: 'plan',
       cwd: h.cwd,
+      allowedTools: ['Read'],
       blocks: [],
       body: 'go',
     });
@@ -315,6 +316,7 @@ test('end-to-end: GET /sessions surfaces the boot-merged meta', async () => {
       role: 'plan',
       mode: 'plan',
       cwd: h.cwd,
+      allowedTools: ['Read'],
       blocks: [],
       body: 'go',
     });
@@ -351,6 +353,7 @@ test('end-to-end: 5th concurrent spawn returns 429', async () => {
         role: 'plan',
         mode: 'plan',
         cwd: h.cwd,
+        allowedTools: ['Read'],
         blocks: [],
         body: 'go',
       });
@@ -362,12 +365,50 @@ test('end-to-end: 5th concurrent spawn returns 429', async () => {
       role: 'plan',
       mode: 'plan',
       cwd: h.cwd,
+      allowedTools: ['Read'],
       blocks: [],
       body: 'go',
     });
     assert.equal(overflow.status, 429);
     const body = (await overflow.json()) as { error: string };
     assert.equal(body.error, 'too-many-concurrent');
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: empty allowedTools returns 400 per spec §:408', async () => {
+  const h = await spin({ fakeMode: 'quick' });
+  try {
+    const r = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      allowedTools: [],
+      blocks: [],
+      body: 'go',
+    });
+    assert.equal(r.status, 400);
+    const body = (await r.json()) as { error: string };
+    assert.equal(body.error, 'allowed-tools-empty');
+  } finally {
+    await h.close();
+  }
+});
+
+test('end-to-end: missing allowedTools also returns 400', async () => {
+  const h = await spin({ fakeMode: 'quick' });
+  try {
+    const r = await postJson(`${h.url}/api/chat/sessions`, h.origin, {
+      role: 'plan',
+      mode: 'plan',
+      cwd: h.cwd,
+      blocks: [],
+      body: 'go',
+    });
+    assert.equal(r.status, 400);
+    const body = (await r.json()) as { error: string };
+    assert.equal(body.error, 'allowed-tools-empty');
   } finally {
     await h.close();
   }
@@ -380,6 +421,7 @@ test('end-to-end: cwd outside allowlist returns 403', async () => {
       role: 'plan',
       mode: 'plan',
       cwd: '/etc',
+      allowedTools: ['Read'],
       blocks: [],
       body: 'go',
     });
@@ -398,6 +440,7 @@ test('end-to-end: non-zero exit reports status:error', async () => {
       role: 'plan',
       mode: 'plan',
       cwd: h.cwd,
+      allowedTools: ['Read'],
       blocks: [],
       body: 'go',
     });
@@ -421,6 +464,7 @@ test('end-to-end: stream emits monotonic SSE id: per spec line 367', async () =>
       role: 'plan',
       mode: 'plan',
       cwd: h.cwd,
+      allowedTools: ['Read'],
       blocks: [],
       body: 'go',
     });
@@ -452,6 +496,7 @@ test('end-to-end: Last-Event-ID resumes after the checkpoint', async () => {
       role: 'plan',
       mode: 'plan',
       cwd: h.cwd,
+      allowedTools: ['Read'],
       blocks: [],
       body: 'go',
     });
@@ -493,6 +538,7 @@ test('end-to-end: missing or malformed Last-Event-ID replays history', async () 
       role: 'plan',
       mode: 'plan',
       cwd: h.cwd,
+      allowedTools: ['Read'],
       blocks: [],
       body: 'go',
     });
@@ -528,6 +574,7 @@ test('end-to-end: SIGINT-ignoring fake claude escalates to SIGTERM', async () =>
       role: 'plan',
       mode: 'plan',
       cwd: h.cwd,
+      allowedTools: ['Read'],
       blocks: [],
       body: 'go',
     });
