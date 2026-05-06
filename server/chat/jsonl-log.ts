@@ -4,11 +4,15 @@
  * Two files per session live under `~/.cache/grove-chat/`:
  *
  *   <sessionId>.jsonl     — every emitted SessionFrame, one per line.
- *                           Default-event frames are stored as the raw
- *                           `data` JSON; named-event frames are stored
- *                           as `{ "@event": "<name>", "data": ... }`
- *                           so a single `JSON.parse` per line is enough
- *                           to round-trip.
+ *                           Default-event frames are stored as the
+ *                           raw `data` JSON; synthetic named-event
+ *                           frames are tagged with the `_grove`
+ *                           sentinel per design line 393:
+ *                             {"_grove":"status","state":"done",…}
+ *                           Data fields inline-spread alongside the
+ *                           sentinel. Reader also accepts the legacy
+ *                           `@event` form for caches written by older
+ *                           builds.
  *
  *   <sessionId>.meta.json — atomic-write JSON sidecar carrying
  *                           `{ startedAt, endedAt?, role, mode, cwd,
@@ -85,9 +89,22 @@ export function createJsonlLog(options: JsonlLogOptions = {}): JsonlLog {
 
   async function append(sid: string, frame: LogFrame): Promise<void> {
     await ensureDir();
-    const wire = frame.event
-      ? { '@event': frame.event, data: frame.data }
-      : frame.data;
+    let wire: unknown;
+    if (frame.event) {
+      /* Tag synthetic frames with the `_grove` sentinel per design
+       * line 393. Inline-spread data fields so a status frame reads
+       * `{_grove:"status", state:"done", exitCode:0}` rather than
+       * nesting a `data` envelope — matches the spec's literal
+       * `{"_grove":"status",…}` notation. Non-object data falls back
+       * to the nested form so unusual payloads still round-trip. */
+      if (isPlainObject(frame.data)) {
+        wire = { _grove: frame.event, ...frame.data };
+      } else {
+        wire = { _grove: frame.event, data: frame.data };
+      }
+    } else {
+      wire = frame.data;
+    }
     await appendFile(logPath(sid), JSON.stringify(wire) + '\n', 'utf8');
   }
 
@@ -148,14 +165,26 @@ export function createJsonlLog(options: JsonlLogOptions = {}): JsonlLog {
       } catch {
         continue;
       }
-      if (
-        parsed &&
-        typeof parsed === 'object' &&
-        '@event' in (parsed as Record<string, unknown>)
-      ) {
-        const obj = parsed as { '@event': unknown; data?: unknown };
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const obj = parsed as Record<string, unknown>;
+        /* Current format: `_grove` sentinel with inline data. */
+        if (typeof obj['_grove'] === 'string') {
+          const event = obj['_grove'];
+          const rest: Record<string, unknown> = {};
+          for (const k of Object.keys(obj)) {
+            if (k !== '_grove') rest[k] = obj[k];
+          }
+          /* If only a `data` key remains we wrote the nested fallback
+           * form (non-object data); unwrap it. Otherwise the inline
+           * spread is the authoritative shape. */
+          const keys = Object.keys(rest);
+          const data = keys.length === 1 && keys[0] === 'data' ? rest['data'] : rest;
+          frames.push({ event, data });
+          continue;
+        }
+        /* Legacy: `@event` sentinel from caches written by older builds. */
         if (typeof obj['@event'] === 'string') {
-          frames.push({ event: obj['@event'], data: obj.data });
+          frames.push({ event: obj['@event'], data: obj['data'] });
           continue;
         }
       }
@@ -180,6 +209,16 @@ export function createJsonlLog(options: JsonlLogOptions = {}): JsonlLog {
  * depth — never let a stray slash escape the cache dir. */
 function encodeId(sid: string): string {
   return sid.replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    (Object.getPrototypeOf(value) === Object.prototype ||
+      Object.getPrototypeOf(value) === null)
+  );
 }
 
 function isValidMeta(obj: unknown): obj is ChatSession {

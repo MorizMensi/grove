@@ -50,15 +50,36 @@ test('append writes default-event frames as raw data', async () => {
   }
 });
 
-test('append wraps named-event frames as @event sentinel', async () => {
+test('append tags named-event frames with the _grove sentinel (inline spread)', async () => {
   const dir = await freshDir();
   try {
     const log = createJsonlLog({ dir });
-    await log.append('s-1', { event: 'status', data: { state: 'done' } });
+    await log.append('s-1', {
+      event: 'status',
+      data: { state: 'done', exitCode: 0 },
+    });
     const text = await readFile(join(dir, 's-1.jsonl'), 'utf8');
     const parsed = JSON.parse(text.trim()) as Record<string, unknown>;
-    assert.equal(parsed['@event'], 'status');
-    assert.deepEqual(parsed['data'], { state: 'done' });
+    /* Spec line 393: synthetic frames are `{"_grove":"status",…}`
+     * with data fields inline-spread, not nested under a `data` key. */
+    assert.equal(parsed['_grove'], 'status');
+    assert.equal(parsed['state'], 'done');
+    assert.equal(parsed['exitCode'], 0);
+    assert.equal(parsed['data'], undefined, 'data must not be nested');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('append falls back to nested data when frame.data is not an object', async () => {
+  const dir = await freshDir();
+  try {
+    const log = createJsonlLog({ dir });
+    await log.append('s-1', { event: 'status', data: 42 });
+    const text = await readFile(join(dir, 's-1.jsonl'), 'utf8');
+    const parsed = JSON.parse(text.trim()) as Record<string, unknown>;
+    assert.equal(parsed['_grove'], 'status');
+    assert.equal(parsed['data'], 42);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -241,6 +262,27 @@ test('readLog parses named-event frames back', async () => {
     assert.equal(frames.length, 1);
     assert.equal(frames[0].event, 'status');
     assert.deepEqual(frames[0].data, { state: 'done' });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('readLog accepts legacy @event sentinel for back-compat with old caches', async () => {
+  const dir = await freshDir();
+  try {
+    /* Hand-write a legacy @event line as if a previous build had
+     * written it; the reader must keep round-tripping it so existing
+     * `~/.cache/grove-chat` files don't lose lifecycle frames. */
+    await writeFile(
+      join(dir, 's-1.jsonl'),
+      JSON.stringify({ '@event': 'status', data: { state: 'aborted' } }) + '\n',
+      'utf8',
+    );
+    const log = createJsonlLog({ dir });
+    const frames = await log.readLog('s-1');
+    assert.equal(frames.length, 1);
+    assert.equal(frames[0].event, 'status');
+    assert.deepEqual(frames[0].data, { state: 'aborted' });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

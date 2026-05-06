@@ -31,6 +31,13 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
   is `{ answers: Record<string, string | string[]>, cancelled?: boolean }`
   per design §"Wire flow end-to-end". A third-party MCP-aware client
   written against the spec now interoperates without translation.
+- The durable JSONL cache under `~/.cache/grove-chat/<sid>.jsonl`
+  now tags synthetic lifecycle frames with the `_grove` sentinel
+  per design line 393 — e.g. `{"_grove":"status","state":"done",…}`
+  with data fields inline-spread, replacing the `@event`/`data`
+  envelope shape. The reader still accepts legacy `@event` lines,
+  so caches written by older builds continue to replay without
+  losing their lifecycle frames.
 
 ### Changed
 
