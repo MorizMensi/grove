@@ -13,6 +13,8 @@ import {
 import { FormsModule } from '@angular/forms';
 
 import { ModalComponent } from '../../../shared/modal/modal.component';
+import { MdNodeComponent } from '../../../shared/doclang/md-node.component';
+import { sanitizePreviewMarkdown } from './sanitize-preview-markdown';
 import type {
   AskUserOutput,
   QuestionEvent,
@@ -30,7 +32,7 @@ interface CardState {
 @Component({
   selector: 'grove-chat-question-modal',
   standalone: true,
-  imports: [FormsModule, ModalComponent],
+  imports: [FormsModule, ModalComponent, MdNodeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <grove-modal
@@ -70,7 +72,9 @@ interface CardState {
               >
                 <div class="card-head">
                   <span class="q-header" aria-hidden="true">⌗ {{ q.header }}</span>
-                  <h4 class="q-text">{{ q.question }}</h4>
+                  <div class="q-text">
+                    <md-node [markdown]="q.question"></md-node>
+                  </div>
                 </div>
                 <ul
                   class="opts"
@@ -141,7 +145,7 @@ interface CardState {
 
               <aside class="preview" [class.empty]="!previewFor(i)">
                 @if (previewFor(i); as p) {
-                  <pre>{{ p }}</pre>
+                  <md-node [markdown]="sanitizePreview(p)"></md-node>
                 } @else {
                   <div class="hint">No preview for the focused option.</div>
                 }
@@ -512,6 +516,16 @@ export class QuestionModalComponent implements OnInit {
 
   protected sessionShort(): string {
     return this.sessionId().slice(0, 6);
+  }
+
+  /**
+   * Spec §"The modal" — preview rendering accepts markdown (plain
+   * text, fenced code, images via `_content/` only). External
+   * URLs are stripped before doclang sees them so the preview pane
+   * cannot fetch off-origin assets.
+   */
+  protected sanitizePreview(markdown: string): string {
+    return sanitizePreviewMarkdown(markdown);
   }
 
   protected previewFor(i: number): string | undefined {
