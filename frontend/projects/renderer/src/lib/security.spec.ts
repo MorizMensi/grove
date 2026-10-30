@@ -304,6 +304,15 @@ describe('Mermaid that makes the browser fetch, during layout or through its out
     expect(root.querySelector('.diagram-note')).toBeNull();
   });
 
+  it('denies arrowMarkerAbsolute, which writes the page URL into every marker', async () => {
+    const md = ['%%{init: {"arrowMarkerAbsolute": true}}%%', '%%{init: {"sequence": {"arrowMarkerAbsolute": true}}}%%']
+      .map(init => '```mermaid\n' + init + '\nsequenceDiagram\nautonumber\nA->>B: x\n```').join('\n\n');
+    const root = await render(md, r => r.querySelectorAll('.mermaid-diagram svg').length === 2);
+    for (const svg of Array.from(root.querySelectorAll('.mermaid-diagram svg'))) {
+      expect(svg.querySelectorAll('[marker-end^="url(#"]').length).toBeGreaterThan(0);
+    }
+  });
+
   describe('the second pass, on SVG Mermaid returned', () => {
     let spy: jasmine.Spy;
 

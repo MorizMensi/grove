@@ -3,10 +3,13 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import type { Mermaid } from 'mermaid';
 import type { DOMPurify as Purifier } from 'dompurify';
 
-/** Mermaid's own list, which `secure` replaces, plus every key that can turn HTML labels or CSS back on. */
+/**
+ * Mermaid's own list, which `secure` replaces, plus every key that can turn HTML labels or CSS back on, and
+ * `arrowMarkerAbsolute`, which writes the page's URL into every marker. Denied at any depth.
+ */
 const SECURE_KEYS = [
   'secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges',
-  'htmlLabels', 'flowchart', 'themeCSS', 'fontFamily', 'altFontFamily', 'themeVariables',
+  'htmlLabels', 'flowchart', 'themeCSS', 'fontFamily', 'altFontFamily', 'themeVariables', 'arrowMarkerAbsolute',
 ];
 
 /** Strict mode still lets these through Mermaid's DOMPurify: links, forms, images, embedded documents. */
