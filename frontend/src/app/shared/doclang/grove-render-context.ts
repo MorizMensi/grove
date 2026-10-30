@@ -16,7 +16,10 @@ import { HAS_SCHEME_RE } from 'grovemd-renderer/doclang';
  * Router and LocationStrategy are looked up on first use, as RouterLink was:
  * a host whose documents contain no internal links never needs them.
  */
-export function groveRenderContext(): DocRenderContext {
+/** The members Grove supplies; the renderer's defaults fill in the rest. */
+export type GroveRenderContext = Pick<DocRenderContext, 'docPath' | 'linkResolver' | 'assetResolver' | 'navigate'>;
+
+export function groveRenderContext(): GroveRenderContext {
   const route = inject(ActivatedRoute);
   const injector = inject(Injector);
   const linkResolver = groveLinkResolver(route, injector);
