@@ -26,6 +26,7 @@ class HostComponent {
 }
 
 const DOC_URL = '/docs/guide';
+let harness: RouterTestingHarness;
 
 type Ready = string | ((root: HTMLElement) => boolean);
 
@@ -40,7 +41,7 @@ async function render(md: string, ready: Ready = 'dl-node'): Promise<HTMLElement
   TestBed.configureTestingModule({
     providers: [provideRouter([{ path: '**', component: HostComponent }])],
   });
-  const harness = await RouterTestingHarness.create();
+  harness = await RouterTestingHarness.create();
   await harness.navigateByUrl(DOC_URL);
   const root = harness.routeNativeElement as HTMLElement;
   await waitFor(() => {
@@ -227,6 +228,25 @@ describe('md-node (Grove rendering contract)', () => {
       const root = await render('[s](#sec)');
       expect(screenLink(root).getAttribute('href')).toBe('/docs/guide#sec');
       expect(root.querySelector('a.dl-link-print')?.getAttribute('href')).toBe('#sec');
+    });
+
+    it('scrolls to a bare fragment on a plain click and stays on the document', async () => {
+      const scroll = spyOn(Element.prototype, 'scrollIntoView');
+      const root = await render('# Sec\n\n[s](#sec)');
+      screenLink(root).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(TestBed.inject(Router).url).toBe(DOC_URL);
+      expect(scroll.calls.mostRecent()?.object).toBe(root.querySelector('#sec')!);
+    });
+
+    it('points a bare fragment at the new document after a later navigation', async () => {
+      const root = await render('[s](#sec)');
+      await TestBed.inject(Router).navigateByUrl('/docs/other');
+      await waitFor(() => {
+        harness.detectChanges();
+        return root.querySelector('a.dl-link-screen')?.getAttribute('href') === '/docs/other#sec';
+      }, 2000).catch(() => undefined);
+      expect(screenLink(root).getAttribute('href')).toBe('/docs/other#sec');
     });
 
     it('sends a link that climbs above the root to the root', async () => {
