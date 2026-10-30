@@ -1,0 +1,211 @@
+import { Component, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { DocRendererComponent } from './doc-renderer.component';
+import { markdownToDocLang } from './md-to-doclang';
+import { AssetResolver, InternalLink, LinkResolver, defaultAssetResolver, defaultLinkResolver } from './resolvers';
+
+/**
+ * The renderer's contract with its host, without a router: the host decides
+ * where links and images go, the renderer guarantees nothing unsafe reaches
+ * the resolvers or comes back out of them.
+ */
+
+@Component({
+  standalone: true,
+  imports: [DocRendererComponent],
+  template: `
+    <grovemd-renderer
+      [markdown]="markdown()"
+      [docPath]="docPath()"
+      [linkResolver]="linkResolver()"
+      [assetResolver]="assetResolver()"
+      (navigate)="navigated.push($event)"/>`,
+})
+class HostComponent {
+  readonly markdown = signal<string | null>(null);
+  readonly docPath = signal('guides/intro.md');
+  readonly linkResolver = signal<LinkResolver>(defaultLinkResolver);
+  readonly assetResolver = signal<AssetResolver>(defaultAssetResolver);
+  readonly navigated: InternalLink[] = [];
+}
+
+const internal = (href: string): InternalLink => ({ kind: 'internal', href: `/app/${href}`, route: `app/${href}` });
+
+let fixture: ComponentFixture<HostComponent>;
+let host: HostComponent;
+
+async function render(md: string, ready = 'dl-node'): Promise<HTMLElement> {
+  host.markdown.set(md);
+  const root = fixture.nativeElement as HTMLElement;
+  const deadline = Date.now() + 5000;
+  for (;;) {
+    fixture.detectChanges();
+    if (root.querySelector(ready)) return root;
+    if (Date.now() > deadline) throw new Error('timed out waiting for render');
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
+function click(el: Element, init: MouseEventInit = {}): MouseEvent {
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init });
+  const guard = (e: Event) => e.preventDefault();
+  document.addEventListener('click', guard);
+  try {
+    el.dispatchEvent(event);
+  } finally {
+    document.removeEventListener('click', guard);
+  }
+  return event;
+}
+
+describe('DocRendererComponent', () => {
+  beforeEach(() => {
+    fixture = TestBed.createComponent(HostComponent);
+    host = fixture.componentInstance;
+  });
+
+  it('renders nothing without markdown', async () => {
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('dl-node')).toBeNull();
+  });
+
+  describe('links', () => {
+    it('hands the trimmed href and the docPath to the link resolver', async () => {
+      const resolver = jasmine.createSpy<LinkResolver>('linkResolver').and.returnValue(null);
+      host.linkResolver.set(resolver);
+      await render('[a](  ../b.md#x  )');
+      expect(resolver).toHaveBeenCalledWith('../b.md#x', 'guides/intro.md');
+    });
+
+    it('renders an external link in a new tab', async () => {
+      host.linkResolver.set(href => ({ kind: 'external', href: href + '?ref=1' }));
+      const root = await render('[a](https://example.com/)');
+      const a = root.querySelector('a')!;
+      expect(a.getAttribute('href')).toBe('https://example.com/?ref=1');
+      expect(a.target).toBe('_blank');
+      expect(a.rel).toBe('noopener noreferrer');
+    });
+
+    it('emits navigate on a plain click of an internal link and keeps the browser out', async () => {
+      host.linkResolver.set(href => internal(href));
+      const root = await render('[a](b.md)');
+      const a = root.querySelector('a.dl-link-screen')!;
+      expect(a.getAttribute('href')).toBe('/app/b.md');
+      const event = click(a);
+      expect(host.navigated).toEqual([internal('b.md')]);
+      expect(event.defaultPrevented).toBeTrue();
+    });
+
+    for (const modifier of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey'] as const) {
+      it(`leaves a click with ${modifier} to the browser`, async () => {
+        host.linkResolver.set(href => internal(href));
+        const root = await render('[a](b.md)');
+        click(root.querySelector('a.dl-link-screen')!, { [modifier]: true });
+        expect(host.navigated).toEqual([]);
+      });
+    }
+
+    it('adds a print twin for an internal link with a fragment', async () => {
+      host.linkResolver.set(href => internal(href));
+      const root = await render('[a](b.md#part)');
+      expect(root.querySelector('a.dl-link-print')?.getAttribute('href')).toBe('#part');
+    });
+
+    it('renders the text alone when the resolver returns null', async () => {
+      host.linkResolver.set(() => null);
+      const root = await render('[just text](b.md)');
+      expect(root.querySelector('a')).toBeNull();
+      expect(root.textContent).toContain('just text');
+    });
+
+    it('never hands an unsafe href to the resolver', async () => {
+      const resolver = jasmine.createSpy<LinkResolver>('linkResolver').and.callFake(href => internal(href));
+      host.linkResolver.set(resolver);
+      const root = await render('[a](javascript:alert(1)) [b](data:text/html,x) [c](ok.md)');
+      expect(resolver.calls.allArgs().map(args => args[0])).toEqual(['ok.md']);
+      expect(root.querySelectorAll('a').length).toBe(1);
+    });
+
+    it('drops a link whose resolved href is unsafe', async () => {
+      host.linkResolver.set(() => ({ kind: 'external', href: 'javascript:alert(1)' }));
+      const root = await render('[a](https://example.com/)');
+      expect(root.querySelector('a')).toBeNull();
+      expect(root.textContent).toContain('a');
+    });
+
+    it('re-resolves when docPath changes', async () => {
+      host.linkResolver.set((href, docPath) => internal(`${docPath}/${href}`));
+      const root = await render('[a](b.md)');
+      host.docPath.set('other.md');
+      fixture.detectChanges();
+      expect(root.querySelector('a')?.getAttribute('href')).toBe('/app/other.md/b.md');
+    });
+  });
+
+  describe('images', () => {
+    it('hands the trimmed src and the docPath to the asset resolver', async () => {
+      const resolver = jasmine.createSpy<AssetResolver>('assetResolver').and.returnValue('/assets/p.png');
+      host.assetResolver.set(resolver);
+      const root = await render('![p](img/p.png)', 'img');
+      expect(resolver).toHaveBeenCalledWith('img/p.png', 'guides/intro.md');
+      expect(root.querySelector('img')?.getAttribute('src')).toBe('/assets/p.png');
+      expect(root.querySelector('img')?.alt).toBe('p');
+    });
+
+    it('drops the image when the resolver returns null', async () => {
+      host.assetResolver.set(() => null);
+      const root = await render('a ![p](img/p.png) b');
+      expect(root.querySelector('img')).toBeNull();
+    });
+
+    it('drops an image whose resolved URL is unsafe', async () => {
+      host.assetResolver.set(() => 'data:image/svg+xml,<svg onload=alert(1)>');
+      const root = await render('a ![p](img/p.png) b');
+      expect(root.querySelector('img')).toBeNull();
+    });
+
+    it('never hands an unsafe src to the resolver', async () => {
+      const resolver = jasmine.createSpy<AssetResolver>('assetResolver').and.returnValue('/x.png');
+      host.assetResolver.set(resolver);
+      await render('![a](javascript:alert(1)) ![b](data:image/png;base64,AA==) ![c](ok.png)', 'img');
+      expect(resolver.calls.allArgs().map(args => args[0])).toEqual(['ok.png']);
+    });
+  });
+
+  describe('defaults, without host resolvers', () => {
+    it('keeps http(s) and mailto links external', async () => {
+      const root = await render('[a](https://example.com/) [m](mailto:a@example.com)');
+      expect(Array.from(root.querySelectorAll('a')).map(a => [a.getAttribute('href'), a.target]))
+        .toEqual([['https://example.com/', '_blank'], ['mailto:a@example.com', '_blank']]);
+    });
+
+    it('renders relative links as text', async () => {
+      const root = await render('[rel](b.md) [abs](/b.md)');
+      expect(root.querySelector('a')).toBeNull();
+      expect(root.textContent).toContain('rel');
+    });
+
+    it('keeps a bare fragment as an in-document link', async () => {
+      const root = await render('[s](#sec)');
+      expect(root.querySelector('a.dl-link-screen')?.getAttribute('href')).toBe('#sec');
+    });
+
+    it('loads no images', async () => {
+      const root = await render('a ![p](https://example.com/p.png) ![q](q.png) b');
+      expect(root.querySelector('img')).toBeNull();
+    });
+  });
+});
+
+describe('markdownToDocLang', () => {
+  it('parses, simplifies and gives headings their slug ids', async () => {
+    const node = await markdownToDocLang('# Title\n\nSome **bold**.');
+    expect(node.children?.[0]).toEqual(jasmine.objectContaining({ type: 'h', level: 1, id: 'title' }));
+    expect(node.children?.[1]).toEqual({
+      type: 'p',
+      children: [{ text: 'Some ' }, { text: 'bold', bold: true }, { text: '.' }],
+    });
+  });
+});
