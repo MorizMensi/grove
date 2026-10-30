@@ -20,6 +20,15 @@ interface FragmentLink {
 
 type RenderedLink = ResolvedLink | FragmentLink;
 
+/** A host resolver that throws drops the link or image, never the text around it. */
+function attempt<T>(resolve: () => T | null): T | null {
+  try {
+    return resolve();
+  } catch {
+    return null;
+  }
+}
+
 const SAFE_ICON_RE = /^[a-z0-9-]+$/;
 const MAX_HIGHLIGHT = 64 * 1024;
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
@@ -79,7 +88,7 @@ export class DlNodeComponent implements OnChanges {
     // Read for a fragment too: a new document means a new location to point at.
     const docPath = this.context.docPath();
     if (href.startsWith('#')) return this.fragmentLink(href);
-    const link = this.context.linkResolver()(href, docPath);
+    const link = attempt(() => this.context.linkResolver()(href, docPath));
     return link && isSafeUrl(link.href) ? link : null;
   });
 
@@ -87,7 +96,7 @@ export class DlNodeComponent implements OnChanges {
   readonly resolvedSrc = computed<string | null>(() => {
     const raw = this.current().src;
     if (!raw || !isSafeUrl(raw)) return null;
-    const src = this.context.assetResolver()(raw.trim(), this.context.docPath());
+    const src = attempt(() => this.context.assetResolver()(raw.trim(), this.context.docPath()));
     return src && isSafeUrl(src) ? src : null;
   });
 

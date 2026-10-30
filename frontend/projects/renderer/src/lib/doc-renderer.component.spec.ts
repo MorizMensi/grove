@@ -136,6 +136,15 @@ describe('DocRendererComponent', () => {
       expect(root.textContent).toContain('just text');
     });
 
+    it('keeps the text when the link resolver throws', async () => {
+      host.linkResolver.set(() => { throw new Error('resolver bug'); });
+      host.assetResolver.set(() => { throw new Error('resolver bug'); });
+      const root = await render('before [kept text](b.md) ![i](p.png) after');
+      expect(root.querySelector('a, img')).toBeNull();
+      expect(root.textContent).toContain('before kept text');
+      expect(root.textContent).toContain('after');
+    });
+
     it('never hands an unsafe href to the resolver', async () => {
       const resolver = jasmine.createSpy<LinkResolver>('linkResolver').and.callFake(href => internal(href));
       host.linkResolver.set(resolver);
