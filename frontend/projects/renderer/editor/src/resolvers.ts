@@ -69,8 +69,9 @@ export const DEFAULT_RENDER_CONTEXT: DocRenderContext = {
 
 /**
  * Provides DOC_RENDER_CONTEXT for hosts that mount DlNodeComponent
- * themselves. Members left out get the defaults, so a member added later
- * never breaks a host. A factory runs in an injection context.
+ * themselves. Members left out or given as `undefined` get the defaults, so
+ * a member added later never breaks a host. A factory runs in an injection
+ * context.
  */
 export function provideDocRenderContext(
   context: Partial<DocRenderContext> | (() => Partial<DocRenderContext>),
@@ -79,7 +80,11 @@ export function provideDocRenderContext(
     provide: DOC_RENDER_CONTEXT,
     useFactory: (): DocRenderContext => ({
       ...DEFAULT_RENDER_CONTEXT,
-      ...(typeof context === 'function' ? context() : context),
+      ...definedMembers(typeof context === 'function' ? context() : context),
     }),
   };
+}
+
+function definedMembers<T extends object>(value: T): Partial<T> {
+  return Object.fromEntries(Object.entries(value).filter(([, member]) => member !== undefined)) as Partial<T>;
 }

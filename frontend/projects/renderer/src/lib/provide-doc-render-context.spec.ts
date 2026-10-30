@@ -23,6 +23,19 @@ describe('provideDocRenderContext', () => {
     expect(root.querySelector('img')).toBeNull();
   });
 
+  it('keeps the default for a member given as undefined', () => {
+    TestBed.configureTestingModule({
+      providers: [provideDocRenderContext(() => ({
+        docPath: undefined,
+        linkResolver: () => (href, docPath) => ({ kind: 'internal', href: `[${docPath}]${href}`, route: href }),
+        assetResolver: undefined,
+      }))],
+    });
+    const root = renderLink();
+    expect(root.querySelector('a')?.getAttribute('href')).toBe('[]b.md');
+    expect(root.querySelector('img')).toBeNull();
+  });
+
   it('takes a factory that runs in an injection context', () => {
     const BASE = new InjectionToken<string>('BASE');
     TestBed.configureTestingModule({
