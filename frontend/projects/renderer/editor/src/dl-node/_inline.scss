@@ -72,7 +72,7 @@ h1 a, h2 a, h3 a, h4 a, h5 a, h6 a {
   }
 }
 
-/* Print-export twin: hide routerLink version, show bare #slug clone */
+/* Print-export twin: hide the screen link, show the bare #slug clone */
 .dl-link-print { display: none; }
 
 @media print {
