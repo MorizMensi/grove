@@ -201,6 +201,23 @@ describe('DocRendererComponent', () => {
         expect(host.navigated).toEqual([]);
       });
 
+      it('clicks without error where the DOM has no scrollIntoView (jsdom)', async () => {
+        const errors: unknown[] = [];
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({ providers: [{ provide: ErrorHandler, useValue: { handleError: (e: unknown) => errors.push(e) } }] });
+        fixture = TestBed.createComponent(HostComponent);
+        host = fixture.componentInstance;
+        const root = await render('# Sec\n\n[s](#sec)');
+        const original = Element.prototype.scrollIntoView;
+        delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+        try {
+          expect(click(root.querySelector('a.dl-link-screen')!)).toBeTrue();
+        } finally {
+          Element.prototype.scrollIntoView = original;
+        }
+        expect(errors).toEqual([]);
+      });
+
       it('works without host resolvers', async () => {
         const root = await render('[s](#sec)');
         expect(root.querySelector('a.dl-link-screen')?.getAttribute('href')).toBe(here() + '#sec');

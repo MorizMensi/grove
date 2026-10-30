@@ -256,7 +256,11 @@ export class DlNodeComponent implements OnChanges {
     if (link.kind === 'internal') {
       this.context.navigate.emit(link);
     } else if (link.kind === 'fragment' && this.linkFragment) {
-      document.getElementById(this.linkFragment)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const target = document.getElementById(this.linkFragment);
+      // Not every DOM has it (jsdom, which hosts run their unit tests in).
+      if (typeof target?.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     }
   }
 
