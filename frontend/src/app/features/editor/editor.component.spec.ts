@@ -20,8 +20,8 @@ describe('EditorComponent', () => {
 
     TestBed.configureTestingModule({
       imports: [EditorComponent],
-      // The editor's BlockRenderService mounts DlNodeComponent for block widgets,
-      // which injects ActivatedRoute. Tests without a router outlet need a stub.
+      // The editor provides Grove's render context for its block widgets, which
+      // reads ActivatedRoute. Tests without a router outlet need a stub.
       providers: [{ provide: ActivatedRoute, useValue: { snapshot: { url: [] }, url: of([]) } }],
     });
     fixture = TestBed.createComponent(EditorComponent);

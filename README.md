@@ -37,8 +37,10 @@ served by Grove itself, the exact same renderer you get when you
 
 ### Rendering
 
-- **Markdown + GFM** — tables, task lists, strikethrough, footnotes
-- **Syntax highlighting** — 190+ languages via highlight.js
+- **Markdown + GFM** — tables, strikethrough, autolinks (task-list
+  checkboxes and footnotes are not rendered yet)
+- **Syntax highlighting** — highlight.js for json, TypeScript,
+  JavaScript, HTML/XML, CSS, Bash, Python, Java, YAML and SQL
 - **Math** — LaTeX rendering via KaTeX (`$inline$` and `$$block$$`)
 - **Diagrams** — Mermaid flowcharts, sequence, class, state, ER, C4 …
 - **Media previews** — images, video, audio, PDF, SVG, and sandboxed
@@ -221,6 +223,15 @@ files behind your back:
 
 Full treatment: [docs/architecture/security](docs/architecture/security.md).
 
+## Use the renderer in your own Angular app
+
+Grove's Markdown renderer is also a library, `grovemd-renderer`
+(`frontend/projects/renderer`), for Angular 19.2 to 22. Your app
+decides where links and images point; the renderer keeps its
+security guarantees whatever your resolvers return. The API, the CSS
+variables and the security limits are in
+[`docs/renderer.md`](docs/renderer.md).
+
 ## Build from source
 
 ```bash
@@ -263,7 +274,8 @@ for the full project layout.
 ```bash
 npm test              # server + frontend
 npm run test:server   # node --test with tsx loader
-npm run test:frontend # Karma + Jasmine + ChromeHeadless
+npm run test:frontend # Karma + Jasmine + ChromeHeadless: Grove and the renderer
+                      # library, then a plain-Node check of the built package
 npm run check:sandbox # iframe sandbox invariant (prepublish gate)
 ```
 

@@ -36,8 +36,11 @@ for the detailed diagram. In short:
 - `shared/`   — types shared between server and frontend (zod schemas)
 - `frontend/` — Angular 19 standalone app
   - `core/`     — services, constants, utilities
-  - `shared/`   — reusable UI modules (doclang renderer)
+  - `shared/`   — reusable UI modules (`doclang/` is Grove's side of
+    the renderer: its routes and `/_content/` URLs)
   - `features/` — feature-scoped pages (document shell)
+  - `projects/renderer/` — the Markdown renderer as the
+    `grovemd-renderer` library (see [docs/renderer.md](docs/renderer.md))
 
 ## Code style
 

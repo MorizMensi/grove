@@ -1,6 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute } from '@angular/router';
-import { of } from 'rxjs';
 import {
   BLOCK_PLACEHOLDER_CLASS,
   BLOCK_WIDGET_CLASS,
@@ -10,8 +8,9 @@ import {
 /**
  * Service-level tests for the mount/unmount lifecycle. The async path exercises
  * the real `toDocLang` pipeline (dynamic imports of unified/remark), which is
- * fine under Karma — `md-node` view mode relies on the same path. The component
- * mount requires ActivatedRoute, so we supply a minimal stub.
+ * fine under Karma — `md-node` view mode relies on the same path. Mounted from
+ * the root injector, DlNodeComponent gets the renderer's default context, so
+ * these specs need no route.
  */
 
 describe('BlockRenderService', () => {
@@ -20,10 +19,7 @@ describe('BlockRenderService', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [
-        BlockRenderService,
-        { provide: ActivatedRoute, useValue: { snapshot: { url: [] }, url: of([]) } },
-      ],
+      providers: [BlockRenderService],
     });
     service = TestBed.inject(BlockRenderService);
     host = document.createElement('div');
