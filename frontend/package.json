@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "test": "ng test --watch=false --browsers=ChromeHeadless"
+    "test": "ng test --watch=false --browsers=ChromeHeadless && npm run check:renderer",
+    "check:renderer": "ng build renderer && node projects/renderer/scripts/check-package.mjs"
   },
   "dependencies": {
     "@angular/common": "^19.2.0",

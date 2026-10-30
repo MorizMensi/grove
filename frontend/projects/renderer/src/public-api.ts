@@ -19,12 +19,9 @@ export type {
   LinkResolver,
   ResolvedLink,
 } from './lib/resolvers';
-export { HAS_SCHEME_RE, isSafeUrl } from './lib/url-safety';
-export { resolveRelative } from './lib/resolve-relative';
-
-// Framework-free Markdown → DocLang.
-export { markdownToDocLang, simplify, toDocLang } from './lib/md-to-doclang';
-export type { Alignment, BlockType, DlNode, FontFamily, FontSize } from './lib/dl-node.model';
+export { HAS_SCHEME_RE, isSafeUrl, resolveRelative, markdownToDocLang } from 'grovemd-renderer/doclang';
+export { ɵsimplify as simplify, ɵtoDocLang as toDocLang } from 'grovemd-renderer/doclang';
+export type { Alignment, BlockType, DlNode, FontFamily, FontSize } from 'grovemd-renderer/doclang';
 export type { DlExtendedValue, DlNodeExtended } from './lib/dl-normalize';
 
 // For hosts that render DocLang they converted themselves.

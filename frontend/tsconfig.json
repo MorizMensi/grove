@@ -5,7 +5,8 @@
     "baseUrl": ".",
     "paths": {
       "@shared/*": ["../shared/*"],
-      "grovemd-renderer": ["projects/renderer/src/public-api.ts"]
+      "grovemd-renderer": ["projects/renderer/src/public-api.ts"],
+      "grovemd-renderer/doclang": ["projects/renderer/doclang/src/public-api.ts"]
     },
     "noImplicitOverride": true,
     "noPropertyAccessFromIndexSignature": true,

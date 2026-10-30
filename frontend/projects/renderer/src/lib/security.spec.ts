@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DocRendererComponent } from './doc-renderer.component';
 import { DlNodeComponent } from './dl-node.component';
-import { DlNode } from './dl-node.model';
+import { DlNode } from 'grovemd-renderer/doclang';
 import { AssetResolver, LinkResolver } from './resolvers';
 
 /**

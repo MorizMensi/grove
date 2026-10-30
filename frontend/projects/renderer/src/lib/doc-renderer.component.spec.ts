@@ -1,8 +1,8 @@
 import { Component, ErrorHandler, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DOC_CONVERTER, DocRendererComponent } from './doc-renderer.component';
-import { DlNode } from './dl-node.model';
-import { markdownToDocLang } from './md-to-doclang';
+import { DlNode } from 'grovemd-renderer/doclang';
+import { markdownToDocLang } from 'grovemd-renderer/doclang';
 import { AssetResolver, InternalLink, LinkResolver, defaultAssetResolver, defaultLinkResolver } from './resolvers';
 
 /**

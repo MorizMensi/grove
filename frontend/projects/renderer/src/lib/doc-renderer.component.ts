@@ -1,9 +1,9 @@
 import {
   ChangeDetectionStrategy, Component, ErrorHandler, InjectionToken, effect, forwardRef, inject, input, output, signal,
 } from '@angular/core';
-import { DlNode } from './dl-node.model';
+import { DlNode } from 'grovemd-renderer/doclang';
 import { DlNodeComponent } from './dl-node.component';
-import { markdownToDocLang } from './md-to-doclang';
+import { markdownToDocLang } from 'grovemd-renderer/doclang';
 import {
   AssetResolver, DOC_RENDER_CONTEXT, DocRenderContext, InternalLink, LinkResolver,
   defaultAssetResolver, defaultLinkResolver,

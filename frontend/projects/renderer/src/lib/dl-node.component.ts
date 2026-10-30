@@ -4,12 +4,12 @@ import {
 } from '@angular/core';
 import { NgStyle, NgClass, NgTemplateOutlet } from '@angular/common';
 import { SafeHtml } from '@angular/platform-browser';
-import { DlNode } from './dl-node.model';
+import { DlNode } from 'grovemd-renderer/doclang';
 import { DlExtendedValue, normalize } from './dl-normalize';
 import { HighlightService } from './highlight.service';
 import { KatexService } from './katex.service';
 import { MermaidService } from './mermaid.service';
-import { isSafeUrl } from './url-safety';
+import { isSafeUrl } from 'grovemd-renderer/doclang';
 import { DEFAULT_RENDER_CONTEXT, DOC_RENDER_CONTEXT, InternalLink, ResolvedLink } from './resolvers';
 
 const SAFE_ICON_RE = /^[a-z0-9-]+$/;

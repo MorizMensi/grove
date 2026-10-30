@@ -1,5 +1,5 @@
 import { InjectionToken } from '@angular/core';
-import { HAS_SCHEME_RE } from './url-safety';
+import { HAS_SCHEME_RE } from 'grovemd-renderer/doclang';
 
 /** A link the host routes itself: `href` goes on the anchor, `route` comes back in `navigate`. */
 export interface InternalLink {

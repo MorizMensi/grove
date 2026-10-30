@@ -7,8 +7,8 @@
  * See doc-lang-extension.md for the full specification.
  */
 
-import { DlNode } from './dl-node.model';
-import { MAX_DEPTH } from './md-to-doclang';
+import { DlNode } from 'grovemd-renderer/doclang';
+import { ɵMAX_DEPTH as MAX_DEPTH } from 'grovemd-renderer/doclang';
 
 /**
  * An extended DocLang node: the `children` array may contain strings
