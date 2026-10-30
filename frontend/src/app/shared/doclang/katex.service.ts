@@ -10,6 +10,9 @@ export class KatexService {
     const html = katex.renderToString(latex, {
       displayMode,
       throwOnError: false,
+      // Explicit, not the default: documents are untrusted, so \href, \url
+      // and \html* must never produce markup.
+      trust: false,
     });
     return this.sanitizer.bypassSecurityTrustHtml(html);
   }
