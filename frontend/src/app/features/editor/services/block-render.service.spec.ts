@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
+import { of } from 'rxjs';
 import {
   BLOCK_PLACEHOLDER_CLASS,
   BLOCK_WIDGET_CLASS,
@@ -21,7 +22,7 @@ describe('BlockRenderService', () => {
     TestBed.configureTestingModule({
       providers: [
         BlockRenderService,
-        { provide: ActivatedRoute, useValue: { snapshot: { url: [] } } },
+        { provide: ActivatedRoute, useValue: { snapshot: { url: [] }, url: of([]) } },
       ],
     });
     service = TestBed.inject(BlockRenderService);

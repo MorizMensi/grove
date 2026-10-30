@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
+import { of } from 'rxjs';
 import { EditorComponent } from './editor.component';
 
 describe('EditorComponent', () => {
@@ -21,7 +22,7 @@ describe('EditorComponent', () => {
       imports: [EditorComponent],
       // The editor's BlockRenderService mounts DlNodeComponent for block widgets,
       // which injects ActivatedRoute. Tests without a router outlet need a stub.
-      providers: [{ provide: ActivatedRoute, useValue: { snapshot: { url: [] } } }],
+      providers: [{ provide: ActivatedRoute, useValue: { snapshot: { url: [] }, url: of([]) } }],
     });
     fixture = TestBed.createComponent(EditorComponent);
     fixture.componentRef.setInput('content', '# hello');
@@ -142,7 +143,7 @@ describe('EditorComponent', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [EditorComponent],
-      providers: [{ provide: ActivatedRoute, useValue: { snapshot: { url: [] } } }],
+      providers: [{ provide: ActivatedRoute, useValue: { snapshot: { url: [] }, url: of([]) } }],
     });
     const f = TestBed.createComponent(EditorComponent);
     f.componentRef.setInput('content', 'intro\n\n```\nhello\n```\n\nafter\n');

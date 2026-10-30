@@ -1,4 +1,6 @@
 import { Injector, Provider, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { LocationStrategy } from '@angular/common';
 import { ActivatedRoute, Params, Router } from '@angular/router';
 import { CONTENT_URL_PREFIX } from '@shared/content-url';
@@ -11,15 +13,17 @@ import { HAS_SCHEME_RE } from 'grovemd-renderer/doclang';
  * Grove's answers to the renderer's questions: the document is the routed
  * path, documents are routes without their `.md`, other files carry their
  * extension as a query parameter, and assets are served from `/_content/`.
- * Router and LocationStrategy are looked up on first use, as RouterLink was,
- * so hosts without a router still render.
+ * Router and LocationStrategy are looked up on first use, as RouterLink was:
+ * a host whose documents contain no internal links never needs them.
  */
 export function groveRenderContext(): DocRenderContext {
   const route = inject(ActivatedRoute);
   const injector = inject(Injector);
   const linkResolver = groveLinkResolver(route, injector);
+  // A signal of the route, so the same markdown on a new route still re-resolves.
+  const docPath = toSignal(route.url.pipe(map(joinSegments)), { initialValue: joinSegments(route.snapshot.url) });
   return {
-    docPath: () => route.snapshot.url.map(s => s.path).join('/'),
+    docPath,
     linkResolver: () => linkResolver,
     assetResolver: () => groveAssetResolver,
     navigate: { emit: (link: InternalLink) => void injector.get(Router).navigateByUrl(link.route) },
@@ -53,6 +57,10 @@ const groveAssetResolver: AssetResolver = (src, docPath) => {
   const resolved = resolveRelative(dirSegments(docPath), src);
   return resolved ? `/${CONTENT_URL_PREFIX}/${resolved}` : null;
 };
+
+function joinSegments(segments: readonly { path: string }[]): string {
+  return segments.map(s => s.path).join('/');
+}
 
 function linkCommands(href: string, docPath: string): string[] {
   if (href.startsWith('#')) return [];
