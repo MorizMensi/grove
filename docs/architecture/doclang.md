@@ -151,47 +151,45 @@ Key bits:
   is initialized with `securityLevel: 'strict'`.
 - **Math** (`type === 'math'`): `KatexService.render()` returns
   KaTeX-rendered HTML, again wrapped in `SafeHtml`.
-- **Images** (`type === 'img'`): relative `src` values are
-  rewritten to `/_content/<resolved path>` using
-  `resolveRelativeToDoc()`, which is the same resolver used for
-  links (see below). External schemes pass through unchanged.
+- **Images** (`type === 'img'`): the `src` goes through `isSafeUrl`,
+  then the host's asset resolver, then `isSafeUrl` again. Grove's
+  resolver rewrites relative paths to `/_content/<resolved path>`
+  and passes absolute paths and http(s) URLs through.
 
 ### Link resolution
 
-Links are the most interesting case because Grove needs to turn
-**relative markdown links** into Angular router navigations.
-`DlNodeComponent` exposes three derived properties that the
-template passes to `[routerLink]` and friends:
+The renderer is the `grovemd-renderer` library
+([`docs/renderer.md`](../renderer.md)), so it knows nothing of
+Grove's routes: every link goes through `isSafeUrl`, then a
+host-supplied link resolver, then `isSafeUrl` again. The resolver
+answers *internal* (an anchor whose plain left click emits
+`navigate`), *external* (`target=_blank`) or `null` (text only).
+Grove's answers live in
+`frontend/src/app/shared/doclang/grove-render-context.ts`:
 
 ```mermaid
 flowchart TD
-  RAW["canonical.link"] --> SAFE[safeLink = isSafeUrl + trim]
+  RAW["canonical.link"] --> SAFE[isSafeUrl + trim]
   SAFE --> EXT{"has scheme?"}
-  EXT -->|yes| NEW["&lt;a href&gt; target=_blank"]
+  EXT -->|yes| NEW["external: &lt;a href&gt; target=_blank"]
   EXT -->|no| FRAG{"starts with #?"}
-  FRAG -->|yes| SCROLL["onFragmentClick: scrollIntoView"]
-  FRAG -->|no| RP[resolveRelativeToDoc]
-  RP --> STRIP["strip .md extension if present"]
-  STRIP --> RL["[routerLink]=['/path']"]
-  STRIP --> QP["queryParams={extension: ext}<br/>(non-md only)"]
-  RL --> ROUTER[Angular router]
-  QP --> ROUTER
+  FRAG -->|yes| SAME["the current route + fragment"]
+  FRAG -->|no| RP["resolveRelative against the doc's folder"]
+  RP --> STRIP["strip the extension"]
+  STRIP --> QP["?extension=ext (non-md only)"]
+  SAME --> TREE["router.createUrlTree → href + navigate"]
+  QP --> TREE
 ```
 
-`resolveRelativeToDoc()` walks the current route URL, pops the
-last segment (because relative links resolve against the *folder*
-containing the current file, not the file itself), then joins the
-raw link path and normalizes `.` / `..` segments. The result is
-turned into a `routerLink` array.
-
-For `.md` links the extension is stripped — Grove URLs do not
-carry extensions. For other extensions, a `?extension=<ext>`
-query param is attached so `DocumentShellComponent` can pick the
-right preview widget. See
-[`file-types` reference](../reference/file-types.md).
-
-Fragment-only links (`#section`) bypass the router and directly
-scroll to the target element.
+Relative links resolve against the *folder* containing the current
+file (the routed path minus its last segment), with `.` and `..`
+normalized. For `.md` links the extension is stripped, since Grove
+URLs carry none; other extensions add `?extension=<ext>` so
+`DocumentShellComponent` picks the right preview widget (see the
+[`file-types` reference](../reference/file-types.md)). A plain
+click on an internal link calls `router.navigateByUrl`; links with
+a fragment also scroll smoothly to their target and get a
+`.dl-link-print` twin pointing at the bare `#fragment`.
 
 ## DlNode model
 
