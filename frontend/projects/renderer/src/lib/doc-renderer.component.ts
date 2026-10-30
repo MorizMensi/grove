@@ -35,6 +35,8 @@ export const DOC_CONVERTER = new InjectionToken<(markdown: string) => Promise<Dl
     } @else if (failed()) {
       <p class="grovemd-error" role="alert">This document could not be rendered.</p>
     }`,
+  // contain: paint keeps anything a document positions oddly from painting over the host's page.
+  styles: [':host { display: block; contain: paint; }'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [{ provide: DOC_RENDER_CONTEXT, useExisting: forwardRef(() => DocRendererComponent) }],
 })

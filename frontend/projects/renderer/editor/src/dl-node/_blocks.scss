@@ -67,7 +67,13 @@ p {
 }
 
 .math-inline {
-  display: inline;
+  /* A formula can carry kerns and raised boxes far wider than the column:
+     clip it to the column. clip rather than hidden: under CSS 2.1 an
+     inline-block with overflow: hidden takes its bottom edge as its
+     baseline (Chrome 156 no longer does; other engines unchecked). */
+  display: inline-block;
+  max-width: 100%;
+  overflow: clip;
 }
 
 /* ── Tables ─────────────────────────────────────────────────── */

@@ -189,6 +189,44 @@ describe('Mermaid output, with pass-through resolvers', () => {
   });
 });
 
+describe('math that tries to leave the document', () => {
+  const PAYLOAD = '$\\raisebox{20em}{X}\\kern{-60em}\\rule{200em}{1em}$ and text';
+
+  it('caps TeX sizes at 10em', async () => {
+    const root = await render(PAYLOAD, '.math-inline');
+    const em = parseFloat(getComputedStyle(root.querySelector('.math-inline .katex')!).fontSize);
+    const widest = Math.max(...Array.from(root.querySelectorAll<HTMLElement>('.math-inline .katex-html *'))
+      .map(el => el.getBoundingClientRect().width));
+    expect(widest).toBeLessThanOrEqual(10.5 * em);
+  });
+
+  it('stops runaway macro expansion', async () => {
+    const root = await render('$\\def\\x{\\x\\x}\\x$', '.math-inline');
+    expect(root.querySelector('.math-inline .katex-error')).not.toBeNull();
+  });
+
+  it('keeps inline math inside the renderer box and paints nothing outside it', async () => {
+    const root = await render(PAYLOAD, '.math-inline');
+    const host = root.querySelector<HTMLElement>('grovemd-renderer')!;
+    const box = host.getBoundingClientRect();
+    const math = root.querySelector('.math-inline')!.getBoundingClientRect();
+    expect(math.left).toBeGreaterThanOrEqual(box.left - 0.5);
+    expect(math.right).toBeLessThanOrEqual(box.right + 0.5);
+    expect(getComputedStyle(host).contain).toContain('paint');
+    expect(getComputedStyle(host).display).toBe('block');
+  });
+
+  it('clips inline math without moving it off the text baseline (in Chrome; see _blocks.scss)', async () => {
+    const root = await render('Before $\\frac{a}{b}$ after', '.math-inline .katex');
+    const math = root.querySelector<HTMLElement>('.math-inline')!;
+    const clipped = root.querySelector('.math-inline .katex')!.getBoundingClientRect().top;
+    math.style.overflow = 'visible';
+    const unclipped = root.querySelector('.math-inline .katex')!.getBoundingClientRect().top;
+    expect(getComputedStyle(math).maxWidth).toBe('100%');
+    expect(Math.abs(clipped - unclipped)).toBeLessThan(0.5);
+  });
+});
+
 describe('DlNodeComponent on DocLang it did not convert', () => {
   let nodeFixture: ComponentFixture<DlNodeComponent>;
 

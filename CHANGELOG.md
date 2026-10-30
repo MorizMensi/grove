@@ -20,6 +20,10 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
   are plain SVG text, and a diagram's `init` directive can no longer
   turn HTML labels, theme CSS or fonts back on. Markup in a diagram
   label now shows as text, and C4 person icons no longer render.
+- A formula can no longer reach outside the document column (text
+  placed over the sidebar): TeX sizes are capped at 10em and macro
+  expansion at 1000 steps, inline math is clipped to the column, and
+  nothing a document renders paints outside the renderer's box.
 
 ### Fixed
 
