@@ -43,3 +43,8 @@ export interface DlNode {
   icon?: string;
   displayMode?: boolean;
 }
+
+/** A whole document: what `markdownToDocLang` returns, even for a single block. */
+export interface DlDocument {
+  children: DlNode[];
+}

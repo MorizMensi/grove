@@ -1,7 +1,7 @@
 import {
   ChangeDetectionStrategy, Component, ErrorHandler, InjectionToken, effect, forwardRef, inject, input, output, signal,
 } from '@angular/core';
-import { DlNode } from 'grovemd-renderer/doclang';
+import { DlDocument, DlNode } from 'grovemd-renderer/doclang';
 import { markdownToDocLang } from 'grovemd-renderer/doclang';
 import {
   DOC_RENDER_CONTEXT, DlNodeComponent, DocRenderContext, ɵAssetResolver as AssetResolver,
@@ -9,8 +9,13 @@ import {
   ɵdefaultAssetResolver as defaultAssetResolver, ɵdefaultLinkResolver as defaultLinkResolver,
 } from 'grovemd-renderer/editor';
 
+/** A one-block document renders as that block, with no wrapper: the DOM Grove has always produced. */
+function rootNode(doc: DlDocument): DlNode {
+  return doc.children.length === 1 ? doc.children[0] : doc;
+}
+
 /** The Markdown → DocLang step, a token only so specs can make it fail. Not public. */
-export const DOC_CONVERTER = new InjectionToken<(markdown: string) => Promise<DlNode>>('DOC_CONVERTER', {
+export const DOC_CONVERTER = new InjectionToken<(markdown: string) => Promise<DlDocument>>('DOC_CONVERTER', {
   providedIn: 'root',
   factory: () => markdownToDocLang,
 });
@@ -60,9 +65,9 @@ export class DocRendererComponent implements DocRenderContext {
         return;
       }
       this.convert(md).then(
-        node => {
+        doc => {
           if (generation !== this.generation) return;
-          this.dlNode.set(node);
+          this.dlNode.set(rootNode(doc));
           this.failed.set(false);
         },
         (err: unknown) => {

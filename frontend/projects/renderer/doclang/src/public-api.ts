@@ -3,7 +3,7 @@
  */
 
 export { markdownToDocLang } from './md-to-doclang';
-export type { Alignment, BlockType, DlNode, FontFamily, FontSize } from './dl-node.model';
+export type { Alignment, BlockType, DlDocument, DlNode, FontFamily, FontSize } from './dl-node.model';
 export { HAS_SCHEME_RE, isSafeUrl } from './url-safety';
 export { resolveRelative } from './resolve-relative';
 

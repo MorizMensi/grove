@@ -1,5 +1,5 @@
 import { DlNode } from './dl-node.model';
-import { simplify, toDocLang } from './md-to-doclang';
+import { DlDocument, markdownToDocLang, simplify, toDocLang } from './md-to-doclang';
 
 function deepFreeze<T>(value: T): T {
   if (value && typeof value === 'object') {
@@ -20,5 +20,21 @@ describe('simplify', () => {
   it('merges adjacent text and unwraps wrappers into new nodes', () => {
     const tree: DlNode = deepFreeze({ type: 'p', children: [{ text: 'a' }, { text: 'b' }, { children: [{ text: 'c', bold: true }] }] });
     expect(simplify(tree)).toEqual({ type: 'p', children: [{ text: 'ab' }, { text: 'c', bold: true }] });
+  });
+});
+
+describe('markdownToDocLang', () => {
+  it('returns a root for a document of one block', async () => {
+    const doc: DlDocument = await markdownToDocLang('# Hi');
+    expect(doc).toEqual({ children: [{ type: 'h', level: 1, id: 'hi', children: [{ text: 'Hi' }] }] });
+  });
+
+  it('returns a root for a document of several blocks', async () => {
+    const doc = await markdownToDocLang('# Hi\n\ntext');
+    expect(doc.children.map(c => c.type)).toEqual(['h', 'p']);
+  });
+
+  it('returns an empty root for a document with nothing to render', async () => {
+    expect(await markdownToDocLang('<div>raw</div>')).toEqual({ children: [] });
   });
 });

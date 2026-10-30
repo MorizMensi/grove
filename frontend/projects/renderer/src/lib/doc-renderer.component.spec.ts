@@ -74,6 +74,16 @@ describe('DocRendererComponent', () => {
     expect(fixture.nativeElement.querySelector('dl-node')).toBeNull();
   });
 
+  it('renders a one-block document without a wrapper, as before', async () => {
+    const root = await render('# Only');
+    expect(root.querySelector('grovemd-renderer > dl-node > h1')).not.toBeNull();
+  });
+
+  it('wraps a document of several blocks in one inline wrapper, as before', async () => {
+    const root = await render('# One\n\ntwo');
+    expect(root.querySelector('grovemd-renderer > dl-node > span > dl-node > h1')).not.toBeNull();
+  });
+
   describe('links', () => {
     it('hands the trimmed href and the docPath to the link resolver', async () => {
       const resolver = jasmine.createSpy<LinkResolver>('linkResolver').and.returnValue(null);

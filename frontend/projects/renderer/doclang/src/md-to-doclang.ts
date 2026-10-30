@@ -8,7 +8,9 @@
  * See md-to-dl.md for the full specification.
  */
 
-import { DlNode } from './dl-node.model';
+import { DlDocument, DlNode } from './dl-node.model';
+
+export type { DlDocument } from './dl-node.model';
 import { isSafeUrl } from './url-safety';
 import { assignHeadingIds } from './slug';
 
@@ -66,12 +68,12 @@ export async function toDocLang(markdown: string): Promise<DlNode> {
 
 /**
  * The full pipeline `DocRendererComponent` renders: parse, simplify, then
- * give headings their slug ids. Framework-free.
+ * give headings their slug ids. Always a root, even for one block.
+ * Framework-free.
  */
-export async function markdownToDocLang(markdown: string): Promise<DlNode> {
-  const node = simplify(await toDocLang(markdown));
-  assignHeadingIds(node);
-  return node;
+export async function markdownToDocLang(markdown: string): Promise<DlDocument> {
+  const root = await toDocLang(markdown);
+  return assignHeadingIds({ children: simplifyChildren(root.children ?? []) });
 }
 
 // ─── Node dispatch ───────────────────────────────────────────
@@ -351,7 +353,7 @@ function textOf(node: MdastNode): string {
  */
 export function simplify(node: DlNode): DlNode {
   if (!node.children) return node;
-  const children = mergeAdjacentText(node.children.map(simplify).filter(isNonEmpty));
+  const children = simplifyChildren(node.children);
 
   // Flatten formatting wrapper with single text child:
   // { bold: true, children: [{ text: "x" }] } → { text: "x", bold: true }
@@ -387,6 +389,10 @@ export function simplify(node: DlNode): DlNode {
     return children[0];
   }
   return { ...node, children };
+}
+
+function simplifyChildren(children: DlNode[]): DlNode[] {
+  return mergeAdjacentText(children.map(simplify).filter(isNonEmpty));
 }
 
 function isFormattingOnly(node: DlNode): boolean {

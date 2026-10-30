@@ -38,19 +38,16 @@ export class SlugTracker {
   }
 }
 
-export function assignHeadingIds(root: DlNode): void {
+/** A copy of the tree with every heading's slug id set, in document order. */
+export function assignHeadingIds<T extends { children?: DlNode[] }>(root: T): T {
   const tracker = new SlugTracker();
-  walkAndAssign(root, tracker);
+  return withIds(root, tracker);
 }
 
-function walkAndAssign(node: DlNode, tracker: SlugTracker): void {
-  if (node.type === 'h') {
-    const id = tracker.track(node);
-    if (id) node.id = id;
-  }
-  if (node.children) {
-    for (const child of node.children) {
-      walkAndAssign(child, tracker);
-    }
-  }
+function withIds<T extends DlNode>(node: T, tracker: SlugTracker): T {
+  const id = node.type === 'h' ? tracker.track(node) : null;
+  const children = node.children?.map(child => withIds(child, tracker));
+  const result = id ? { ...node, id } : { ...node };
+  if (children) result.children = children;
+  return result;
 }
