@@ -12,7 +12,8 @@ module.exports = function (config) {
       require('@angular-devkit/build-angular/plugins/karma'),
     ],
     client: {
-      jasmine: {},
+      // Above the specs' own render deadlines (up to 8 s), so those fire first with a useful message.
+      jasmine: { timeoutInterval: 20000 },
       clearContext: false,
     },
     jasmineHtmlReporter: {
