@@ -88,6 +88,10 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A `#section` link inside a document now scrolls to the section
+  without going through the router: the address bar and history no
+  longer change, and opening it in a new tab opens the same
+  document at that section.
 - Chat: free-form prompt blocks are now uncontrolled while focused
   and only sync to the canvas on blur. Each keystroke just resizes
   the textarea (the height grows with the content, no fixed `rows`
