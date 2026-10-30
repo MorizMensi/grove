@@ -7,8 +7,9 @@
 //    allow-scripts disables the sandbox entirely (the iframe can reach
 //    window.parent) — that would turn every rendered user HTML file into an
 //    XSS vector.
-// 2. Server write routes MUST chain `requireEdits` and `csrfOrigin`. The
-//    flag is the real gate; dropping the middleware is a silent regression.
+// 2. Server write routes MUST chain `requireEdits`. The flag is the real
+//    gate; dropping the middleware is a silent regression. (`csrfOrigin`
+//    went in 60837d8: Grove is a single-user localhost tool.)
 // 3. Every path-consuming server handler MUST call `ensureInside` on the
 //    user-supplied path before touching the filesystem. The realpath-based
 //    containment is the only thing preventing symlink escape.
@@ -137,11 +138,6 @@ for (const { verb, block } of routeBlocks(documentsSource)) {
   if (!block.includes('requireEdits(')) {
     fail(
       `${verb.toUpperCase()} route in server/documents.ts is missing requireEdits(...) middleware`,
-    );
-  }
-  if (!/\bcsrfOrigin\b/.test(block)) {
-    fail(
-      `${verb.toUpperCase()} route in server/documents.ts is missing csrfOrigin middleware`,
     );
   }
 }
