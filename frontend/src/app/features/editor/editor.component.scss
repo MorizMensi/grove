@@ -30,7 +30,7 @@
 /* ── Typora-style inline decorations ────────────────────────── */
 
 /* Mark decorations emitted by hybrid-markdown.ts. Styling mirrors the tokens
-   used by shared/doclang/dl-node/_inline.scss so edit-mode and view-mode
+   used by the renderer's dl-node/_inline.scss so edit-mode and view-mode
    render visually identical text. */
 
 ::ng-deep .cm-em {

@@ -2,9 +2,10 @@ import { Injector, Provider, inject } from '@angular/core';
 import { LocationStrategy } from '@angular/common';
 import { ActivatedRoute, Params, Router } from '@angular/router';
 import { CONTENT_URL_PREFIX } from '@shared/content-url';
-import { HAS_SCHEME_RE } from './url-safety';
-import { resolveRelative } from './resolve-relative';
-import { AssetResolver, DOC_RENDER_CONTEXT, DocRenderContext, InternalLink, LinkResolver } from './resolvers';
+import {
+  AssetResolver, DOC_RENDER_CONTEXT, DocRenderContext, HAS_SCHEME_RE, InternalLink, LinkResolver,
+  resolveRelative,
+} from 'grovemd-renderer';
 
 /**
  * Grove's answers to the renderer's questions: the document is the routed

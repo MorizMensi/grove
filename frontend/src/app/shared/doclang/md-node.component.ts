@@ -1,5 +1,5 @@
 import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
-import { DocRendererComponent } from './doc-renderer.component';
+import { DocRendererComponent } from 'grovemd-renderer';
 import { groveRenderContext } from './grove-render-context';
 
 /** Grove's Markdown view: the renderer, with Grove's routes and `/_content/` URLs. */

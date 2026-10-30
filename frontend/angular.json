@@ -132,6 +132,39 @@
           }
         }
       }
+    },
+    "renderer": {
+      "projectType": "library",
+      "root": "projects/renderer",
+      "sourceRoot": "projects/renderer/src",
+      "prefix": "grovemd",
+      "architect": {
+        "build": {
+          "builder": "@angular-devkit/build-angular:ng-packagr",
+          "options": {
+            "project": "projects/renderer/ng-package.json"
+          },
+          "configurations": {
+            "production": {
+              "tsConfig": "projects/renderer/tsconfig.lib.prod.json"
+            },
+            "development": {
+              "tsConfig": "projects/renderer/tsconfig.lib.json"
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "test": {
+          "builder": "@angular-devkit/build-angular:karma",
+          "options": {
+            "polyfills": ["zone.js", "zone.js/testing"],
+            "tsConfig": "projects/renderer/tsconfig.spec.json",
+            "karmaConfig": "karma.conf.js",
+            "inlineStyleLanguage": "scss",
+            "styles": ["node_modules/katex/dist/katex.min.css"]
+          }
+        }
+      }
     }
   },
   "cli": {

@@ -1,0 +1,19 @@
+{
+  "$schema": "../../node_modules/ng-packagr/ng-package.schema.json",
+  "dest": "../../dist/grovemd-renderer",
+  "lib": {
+    "entryFile": "src/public-api.ts"
+  },
+  "assets": [
+    { "input": "src/lib", "glob": "renderer.css", "output": "." }
+  ],
+  "allowedNonPeerDependencies": [
+    "^highlight\\.js$",
+    "^katex$",
+    "^mermaid$",
+    "^remark-gfm$",
+    "^remark-math$",
+    "^remark-parse$",
+    "^unified$"
+  ]
+}

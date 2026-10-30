@@ -1,0 +1,35 @@
+{
+  "name": "grovemd-renderer",
+  "version": "0.1.0",
+  "description": "Grove's Markdown renderer as an Angular library: GFM, KaTeX, Mermaid and highlighting, with host-supplied link and asset resolvers.",
+  "license": "MIT",
+  "author": "Moriz Mensi-Klarbach",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MorizMensi/grove.git",
+    "directory": "frontend/projects/renderer"
+  },
+  "peerDependencies": {
+    "@angular/common": ">=19.2.0",
+    "@angular/core": ">=19.2.0",
+    "@angular/platform-browser": ">=19.2.0"
+  },
+  "dependencies": {
+    "highlight.js": "^11.11.1",
+    "katex": "^0.16.38",
+    "mermaid": "^11.13.0",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
+    "remark-parse": "^11.0.0",
+    "tslib": "^2.3.0",
+    "unified": "^11.0.5"
+  },
+  "exports": {
+    "./renderer.css": {
+      "default": "./renderer.css"
+    }
+  },
+  "sideEffects": [
+    "*.css"
+  ]
+}
