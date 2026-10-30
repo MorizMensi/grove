@@ -24,6 +24,10 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
   placed over the sidebar): TeX sizes are capped at 10em and macro
   expansion at 1000 steps, inline math is clipped to the column, and
   nothing a document renders paints outside the renderer's box.
+- Links and images written as `//host/…` or with backslashes
+  (`/\host`, `\\host`, which browsers read as `//host`) no longer
+  count as local paths: they are dropped, and so is any scheme-less
+  URL that would leave the page's origin.
 
 ### Fixed
 

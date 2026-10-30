@@ -35,6 +35,8 @@ const UNSAFE = [
   'vbscript:msgbox(1)',
   'file:///etc/passwd',
   'blob:https://example.com/x',
+  '//127.0.0.1:9/a',
+  '/\\127.0.0.1:9/b',
 ];
 
 let fixture: ComponentFixture<HostComponent>;
@@ -187,6 +189,25 @@ describe('Mermaid output, with pass-through resolvers', () => {
     await renderDiagrams([flowchart, directives, c4].join('\n\n'), 3);
     expect(probedRequests()).toEqual([]);
   });
+});
+
+describe('resolvers that return another origin', () => {
+  for (const url of ['//127.0.0.1:9/x', '/\\127.0.0.1:9/y', '/\t/127.0.0.1:9/z']) {
+    it(`renders no link or image for ${JSON.stringify(url)}`, async () => {
+      fixture = TestBed.createComponent(HostComponent);
+      const host = fixture.componentInstance as unknown as { links: LinkResolver; assets: AssetResolver };
+      host.links = () => ({ kind: 'internal', href: url, route: url });
+      host.assets = () => url;
+      fixture.componentInstance.markdown.set('[t](a.md) ![i](b.png)');
+      const root = fixture.nativeElement as HTMLElement;
+      for (let i = 0; i < 100 && !root.querySelector('dl-node'); i++) {
+        fixture.detectChanges();
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      expect(root.querySelector('dl-node')).not.toBeNull();
+      expect(root.querySelector('a, img')).toBeNull();
+    });
+  }
 });
 
 describe('math that tries to leave the document', () => {

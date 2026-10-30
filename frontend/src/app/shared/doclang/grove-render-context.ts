@@ -45,8 +45,11 @@ function groveLinkResolver(route: ActivatedRoute, injector: Injector): LinkResol
   };
 }
 
+/** `/x` is a path on this origin; `//x` and `/\\x` are other hosts and never count as one. */
+const ROOT_PATH_RE = /^\/(?![\\/])/;
+
 const groveAssetResolver: AssetResolver = (src, docPath) => {
-  if (HAS_SCHEME_RE.test(src) || src.startsWith('/')) return src;
+  if (HAS_SCHEME_RE.test(src) || ROOT_PATH_RE.test(src)) return src;
   const resolved = resolveRelative(dirSegments(docPath), src);
   return resolved ? `/${CONTENT_URL_PREFIX}/${resolved}` : null;
 };

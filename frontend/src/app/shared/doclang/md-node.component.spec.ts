@@ -310,6 +310,14 @@ describe('md-node (Grove rendering contract)', () => {
       });
     }
 
+    for (const url of ['//evil.example/a', '/\\evil.example/b', '\\\\evil/c']) {
+      it(`treats ${url} as another origin: no link, no image`, async () => {
+        const root = await render(`[t](${url}) ![i](${url}) after`);
+        expect(root.querySelector('a, img')).toBeNull();
+        expect(text(root)).toContain('t');
+      });
+    }
+
     it('drops an autolink with an unsafe scheme', async () => {
       const root = await render('see <javascript:alert(1)>');
       expect(anchors(root)).toEqual([]);
