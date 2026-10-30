@@ -301,7 +301,7 @@ Security-relevant properties:
 ## The URL filter (`isSafeUrl`)
 
 Source:
-[`frontend/src/app/core/utils/url-safety.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/src/app/core/utils/url-safety.ts)
+[`frontend/projects/renderer/src/lib/url-safety.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/url-safety.ts)
 
 ```ts
 export const ALLOWED_SCHEME_RE = /^(https?:\/\/|mailto:)/i;

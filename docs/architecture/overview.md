@@ -11,7 +11,7 @@ flowchart TD
   CLI["CLI (server/bin/file-viewer.ts)"]:::cli
   EXP["Express app (server/index.ts)"]:::exp
   SPA["Angular SPA (frontend/src/app)"]:::spa
-  DL["DocLang renderer (shared/doclang/)"]:::dl
+  DL["DocLang renderer (projects/renderer/)"]:::dl
   ED["Editor (CodeMirror 6 + StateField)"]:::ed
 
   CLI -->|createApp(docsDir, flags).listen(port)| EXP
@@ -34,7 +34,7 @@ Each layer has its own deep-dive page:
 | --- | --- | --- |
 | CLI + Express | [server.md](./server.md) | [`server/`](https://github.com/MorizMensi/grove/tree/main/server) |
 | Angular SPA | [frontend.md](./frontend.md) | [`frontend/src/app/`](https://github.com/MorizMensi/grove/tree/main/frontend/src/app) |
-| Renderer | [doclang.md](./doclang.md) | [`frontend/src/app/shared/doclang/`](https://github.com/MorizMensi/grove/tree/main/frontend/src/app/shared/doclang) |
+| Renderer | [doclang.md](./doclang.md) | [`frontend/projects/renderer/src/lib/`](https://github.com/MorizMensi/grove/tree/main/frontend/projects/renderer/src/lib) |
 | Editor | [editor.md](./editor.md) | [`frontend/src/app/features/editor/`](https://github.com/MorizMensi/grove/tree/main/frontend/src/app/features/editor) |
 | Wiki bundle mode | [wiki-mode.md](./wiki-mode.md) | [`server/wiki/`](https://github.com/MorizMensi/grove/tree/main/server/wiki) |
 

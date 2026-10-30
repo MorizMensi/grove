@@ -57,14 +57,14 @@ Source files:
 
 | Stage | File |
 | --- | --- |
-| Parse | [`md-to-doclang.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/src/app/shared/doclang/md-to-doclang.ts) |
+| Parse | [`md-to-doclang.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/md-to-doclang.ts) |
 | Simplify | same file, `simplify()` |
-| Heading IDs | [`slug.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/src/app/shared/doclang/slug.ts) |
-| Normalize | [`dl-normalize.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/src/app/shared/doclang/dl-normalize.ts) |
-| Render | [`dl-node.component.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/src/app/shared/doclang/dl-node.component.ts) |
-| Highlight | [`highlight.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/src/app/shared/doclang/highlight.service.ts) |
-| KaTeX | [`katex.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/src/app/shared/doclang/katex.service.ts) |
-| Mermaid | [`mermaid.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/src/app/shared/doclang/mermaid.service.ts) |
+| Heading IDs | [`slug.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/slug.ts) |
+| Normalize | [`dl-normalize.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/dl-normalize.ts) |
+| Render | [`dl-node.component.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/dl-node.component.ts) |
+| Highlight | [`highlight.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/highlight.service.ts) |
+| KaTeX | [`katex.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/katex.service.ts) |
+| Mermaid | [`mermaid.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/mermaid.service.ts) |
 
 ## Stage 1 — Parse (remark)
 
@@ -196,7 +196,7 @@ scroll to the target element.
 ## DlNode model
 
 Source:
-[`dl-node.model.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/src/app/shared/doclang/dl-node.model.ts)
+[`dl-node.model.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/dl-node.model.ts)
 
 ```ts
 export type BlockType =

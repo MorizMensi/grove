@@ -39,7 +39,7 @@ The order matters. Primitives must exist before themes can reference them; theme
 Component rules live in two places:
 
 - **Global utilities** — `styles/_base.scss` (resets, focus, scrollbar, reduced motion, print) and `styles/_components.scss` (`.wiki-content`, `.surface-card`, `.empty-state`, `.scrollable`).
-- **Component-scoped partials** — `app/shared/doclang/dl-node/_blocks.scss`, `_inline.scss`, `_code.scss`, `_mermaid.scss` (the markdown renderer), plus per-component `.scss` files under `app/features/` and `app/shared/`.
+- **Component-scoped partials** — `projects/renderer/src/lib/dl-node/_blocks.scss`, `_inline.scss`, `_code.scss`, `_mermaid.scss` (the markdown renderer), plus per-component `.scss` files under `app/features/` and `app/shared/`.
 
 The doclang partials all load through `dl-node.component.scss` via `@use`, so they inherit the component's view encapsulation. That's why class names inside the markdown body use the `dl-` prefix (`.dl-code`, `.dl-bold`, `.dl-link-screen`, `.dl-fs-xl`) — they can't collide with anything outside the doclang renderer.
 

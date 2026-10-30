@@ -1158,7 +1158,7 @@ Light mode doesn't need overrides — its tokens already print correctly. Only t
 
 ## Syntax highlighting (hljs)
 
-Grove's code blocks use highlight.js token classes (`.hljs-keyword`, `.hljs-string`, and so on) mapped to CSS custom properties in each theme × mode. The mapping lives in `frontend/src/app/shared/doclang/dl-node/_code.scss` as `::ng-deep .hljs-* { color: var(--hljs-*); }` rules. See `_code.scss:62-143` for the complete mapping.
+Grove's code blocks use highlight.js token classes (`.hljs-keyword`, `.hljs-string`, and so on) mapped to CSS custom properties in each theme × mode. The mapping lives in `frontend/projects/renderer/src/lib/dl-node/_code.scss` as `::ng-deep .hljs-* { color: var(--hljs-*); }` rules. See `_code.scss:62-143` for the complete mapping.
 
 Color palettes are chosen deliberately non-green for keyword/string tokens in the Grove theme so they remain distinguishable from literal green `<tag>` and name tokens.
 

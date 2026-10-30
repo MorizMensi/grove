@@ -10,7 +10,7 @@ Grove classifies every file entry three ways:
 Source:
 [`frontend/src/app/core/constants/file-types.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/src/app/core/constants/file-types.ts)
 (preview + icons),
-[`frontend/src/app/shared/doclang/highlight.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/src/app/shared/doclang/highlight.service.ts)
+[`frontend/projects/renderer/src/lib/highlight.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/highlight.service.ts)
 (grammars).
 
 ## Preview widget matrix
@@ -106,7 +106,7 @@ markdown author wrote.
 1. Import the language module from
    `highlight.js/lib/languages/<name>`.
 2. Add it to the `languages` map in
-   [`highlight.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/src/app/shared/doclang/highlight.service.ts).
+   [`highlight.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/highlight.service.ts).
 3. Register any aliases in the `aliasMap` and the
    `registered` set.
 4. (Optional) Add a pretty display name to

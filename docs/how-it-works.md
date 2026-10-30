@@ -61,7 +61,7 @@ flowchart LR
      only when they'd work.
    - Deep dive: [architecture/frontend](./architecture/frontend.md).
 
-4. **DocLang renderer** ([`frontend/src/app/shared/doclang/`](https://github.com/MorizMensi/grove/tree/main/frontend/src/app/shared/doclang))
+4. **DocLang renderer** ([`frontend/projects/renderer/src/lib/`](https://github.com/MorizMensi/grove/tree/main/frontend/projects/renderer/src/lib))
    - The raw markdown is fed into `<md-node>`.
    - `md-to-doclang.ts` parses it with remark (GFM + math) and
      converts the mdast tree into a canonical *DocLang* `DlNode`
