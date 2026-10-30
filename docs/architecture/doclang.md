@@ -103,7 +103,8 @@ See the [DlNode model](#dlnode-model) below for the full type.
 
 ## Stage 3 — Simplify
 
-`simplify()` walks the tree once, in place, and:
+`simplify()` walks the tree once, returning a new tree (its argument
+is never modified), and:
 
 - Merges adjacent text nodes that share the same formatting.
 - Unwraps single-child wrappers with no own properties.
@@ -122,7 +123,10 @@ GitHub-compatible slugs:
 
 1. Lowercase, spaces to hyphens, strip non-alphanumerics.
 2. Collapse repeats.
-3. Disambiguate duplicates with `-1`, `-2`, … suffixes.
+3. Disambiguate duplicates with `-1`, `-2`, … suffixes, skipping any
+   id an earlier heading already has; a slug starting with
+   `mermaid-` gets `-heading` appended, clear of the ids Mermaid
+   scopes its CSS to.
 
 Slugs are written onto the node as `id`. At render time they
 become the `<h1>` / `<h2>` … element id, which enables fragment

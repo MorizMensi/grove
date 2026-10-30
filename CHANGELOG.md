@@ -218,8 +218,7 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - `grovemd-renderer` 0.1.0: Grove's Markdown renderer as an Angular
-  library that other apps can install (Angular 19.2 and later,
-  checked with 22). The host decides where links and images point
+  library that other apps can install (Angular 19.2 to 22). The host decides where links and images point
   through two resolvers and handles in-app navigation itself; the
   renderer keeps its guarantees whatever they return — unsafe URLs
   and raw HTML dropped, KaTeX untrusted, Mermaid strict. Grove now
