@@ -64,7 +64,7 @@ first formula, and the first code block that names a language. A
 document without them never fetches them; code shows plain until
 highlight.js arrives. In an Angular 22 app with the docs view behind
 `loadComponent`, the initial bundle was 263 kB. Opening the view
-statically loaded 43 kB of the renderer, down from 1082 kB when the
+statically loaded 44 kB of the renderer, down from 1082 kB when the
 three libraries came in eagerly.
 
 ## Use
@@ -248,6 +248,13 @@ redefines its tokens on `html`, still reaches every document.
   default and an inversion in `renderer.css`'s dark values. A host
   with its own dark switch sets it there.
 - **KaTeX** needs `katex/dist/katex.min.css`, loaded globally.
+- **Angular 22's CSS variable namespacing.** Angular 22 compiles a
+  component's custom properties to `--<namespace>_name`, with an
+  empty namespace unless the app calls `provideCssVarNamespacing()`.
+  Left at the default, the renderer reads `--grovemd-*` as written.
+  With namespacing on, it reads `--<namespace>_grovemd-*`, which
+  `renderer.css` and your mapping do not define: leave namespacing
+  off, or define the variables under the namespaced names.
 - **Icons:** a DocLang `bi` node renders `<i class="bi bi-NAME">` and
   needs Bootstrap Icons' CSS from the host. Markdown never produces
   one.
