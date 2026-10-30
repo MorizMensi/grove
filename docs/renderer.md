@@ -79,6 +79,7 @@ export class DocView { /* … */ }
 | `linkResolver` | `LinkResolver` | `defaultLinkResolver` | Where a link goes. |
 | `assetResolver` | `AssetResolver` | `defaultAssetResolver` | Where an image loads from. |
 | `navigate` | output `InternalLink` | | A plain left click on an internal link. |
+| `error` | output `unknown` | | The conversion failed. The previous document is cleared, an error state (`.grovemd-error`, `role="alert"`) shows instead, and the error also goes to Angular's `ErrorHandler`. The next document recovers. |
 
 The host element is inline and has no styles of its own; the nodes
 inside it are `display: contents` wrappers around ordinary block
@@ -171,6 +172,12 @@ button and line numbers, and any other language shown as plain text
 under its own label; ` ```mermaid ` fences as SVG diagrams (the
 source stays visible as code if Mermaid fails). Headings get
 GitHub-style slug ids, de-duplicated with `-1`, `-2`, …
+
+Nesting is capped at 32 levels. Content nested deeper is not
+dropped: it is flattened into the 32nd level as plain paragraphs (its
+text kept, its formatting, links and images not), because every
+recursive step after the parser grows with the nesting and 3 KB of
+`>` used to overflow the stack.
 
 Not rendered, as of 0.1.0: raw HTML (dropped with its text),
 footnotes (reference and definition dropped), task-list checkboxes

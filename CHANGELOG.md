@@ -21,6 +21,14 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
   turn HTML labels, theme CSS or fonts back on. Markup in a diagram
   label now shows as text, and C4 person icons no longer render.
 
+### Fixed
+
+- A deeply nested document (3 KB of `>`) no longer overflows the
+  stack and leaves the previous document on screen. Nesting is capped
+  at 32 levels, deeper content is flattened into plain paragraphs, and
+  a document that still fails to render shows an error instead of the
+  old one.
+
 ### Removed
 
 - Dropped the `csrfOrigin` (Origin === Host) gate from every route on

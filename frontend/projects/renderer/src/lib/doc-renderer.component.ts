@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, effect, forwardRef, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy, Component, ErrorHandler, InjectionToken, effect, forwardRef, inject, input, output, signal,
+} from '@angular/core';
 import { DlNode } from './dl-node.model';
 import { DlNodeComponent } from './dl-node.component';
 import { markdownToDocLang } from './md-to-doclang';
@@ -6,6 +8,12 @@ import {
   AssetResolver, DOC_RENDER_CONTEXT, DocRenderContext, InternalLink, LinkResolver,
   defaultAssetResolver, defaultLinkResolver,
 } from './resolvers';
+
+/** The Markdown → DocLang step, a token only so specs can make it fail. Not public. */
+export const DOC_CONVERTER = new InjectionToken<(markdown: string) => Promise<DlNode>>('DOC_CONVERTER', {
+  providedIn: 'root',
+  factory: () => markdownToDocLang,
+});
 
 /**
  * Renders a Markdown document. Where links and images point is the host's
@@ -16,7 +24,12 @@ import {
   selector: 'grovemd-renderer',
   standalone: true,
   imports: [DlNodeComponent],
-  template: `@if (dlNode(); as node) { <dl-node [node]="node"/> }`,
+  template: `
+    @if (dlNode(); as node) {
+      <dl-node [node]="node"/>
+    } @else if (failed()) {
+      <p class="grovemd-error" role="alert">This document could not be rendered.</p>
+    }`,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [{ provide: DOC_RENDER_CONTEXT, useExisting: forwardRef(() => DocRendererComponent) }],
 })
@@ -27,8 +40,13 @@ export class DocRendererComponent implements DocRenderContext {
   readonly linkResolver = input<LinkResolver>(defaultLinkResolver);
   readonly assetResolver = input<AssetResolver>(defaultAssetResolver);
   readonly navigate = output<InternalLink>();
+  /** The conversion failed; the view shows an error state instead of the document. */
+  readonly error = output<unknown>();
 
   protected readonly dlNode = signal<DlNode | null>(null);
+  protected readonly failed = signal(false);
+  private readonly convert = inject(DOC_CONVERTER);
+  private readonly errorHandler = inject(ErrorHandler);
   private generation = 0;
 
   constructor() {
@@ -38,11 +56,23 @@ export class DocRendererComponent implements DocRenderContext {
       const generation = ++this.generation;
       if (!md) {
         this.dlNode.set(null);
+        this.failed.set(false);
         return;
       }
-      markdownToDocLang(md).then(node => {
-        if (generation === this.generation) this.dlNode.set(node);
-      });
+      this.convert(md).then(
+        node => {
+          if (generation !== this.generation) return;
+          this.dlNode.set(node);
+          this.failed.set(false);
+        },
+        (err: unknown) => {
+          if (generation !== this.generation) return;
+          this.dlNode.set(null);
+          this.failed.set(true);
+          this.error.emit(err);
+          this.errorHandler.handleError(err);
+        },
+      );
     });
   }
 }

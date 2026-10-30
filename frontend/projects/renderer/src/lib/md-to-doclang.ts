@@ -41,7 +41,7 @@ interface MdastRoot extends MdastNode {
  * This function is sync and has zero dependencies — bring your own parser.
  */
 export function convertMdast(root: MdastRoot): DlNode {
-  const node = convertNode(root);
+  const node = convertNode(root, 0);
   return node ?? { children: [] };
 }
 
@@ -76,51 +76,51 @@ export async function markdownToDocLang(markdown: string): Promise<DlNode> {
 
 // ─── Node dispatch ───────────────────────────────────────────
 
-function convertNode(node: MdastNode): DlNode | null {
+function convertNode(node: MdastNode, depth: number): DlNode | null {
   switch (node.type) {
     // Block nodes
     case 'root':
-      return { children: convertChildren(node.children ?? []) };
+      return { children: convertChildren(node.children ?? [], depth + 1) };
 
     case 'heading':
       return {
         type: 'h',
         level: node.depth ?? 1,
-        children: convertChildren(node.children ?? []),
+        children: convertChildren(node.children ?? [], depth + 1),
       };
 
     case 'paragraph':
       return {
         type: 'p',
-        children: convertChildren(node.children ?? []),
+        children: convertChildren(node.children ?? [], depth + 1),
       };
 
     case 'blockquote':
       return {
         type: 'quote',
-        children: convertChildren(node.children ?? []),
+        children: convertChildren(node.children ?? [], depth + 1),
       };
 
     case 'code':
       return codeBlock(node);
 
     case 'list':
-      return listNode(node);
+      return listNode(node, depth);
 
     case 'listItem':
-      return listItemNode(node);
+      return listItemNode(node, depth);
 
     case 'table':
-      return tableNode(node);
+      return tableNode(node, depth);
 
     case 'tableRow':
       return {
         type: 'tr',
-        children: convertChildren(node.children ?? []),
+        children: convertChildren(node.children ?? [], depth + 1),
       };
 
     case 'tableCell':
-      return tableCellNode(node);
+      return tableCellNode(node, depth);
 
     case 'thematicBreak':
       return { type: 'hr' };
@@ -135,26 +135,26 @@ function convertNode(node: MdastNode): DlNode | null {
     case 'emphasis':
       return {
         italic: true,
-        children: convertChildren(node.children ?? []),
+        children: convertChildren(node.children ?? [], depth + 1),
       };
 
     case 'strong':
       return {
         bold: true,
-        children: convertChildren(node.children ?? []),
+        children: convertChildren(node.children ?? [], depth + 1),
       };
 
     case 'delete':
       return {
         strikethrough: true,
-        children: convertChildren(node.children ?? []),
+        children: convertChildren(node.children ?? [], depth + 1),
       };
 
     case 'inlineCode':
       return { text: node.value ?? '', code: true };
 
     case 'link':
-      return linkNode(node);
+      return linkNode(node, depth);
 
     case 'break':
       return { text: '\n' };
@@ -190,17 +190,17 @@ function codeBlock(node: MdastNode): DlNode {
   return result;
 }
 
-function listNode(node: MdastNode): DlNode {
+function listNode(node: MdastNode, depth: number): DlNode {
   const result: DlNode = {
     type: 'list',
-    children: convertChildren(node.children ?? []),
+    children: convertChildren(node.children ?? [], depth + 1),
   };
   if (node.ordered) result.ordered = true;
   return result;
 }
 
-function listItemNode(node: MdastNode): DlNode {
-  const children = convertChildren(node.children ?? []);
+function listItemNode(node: MdastNode, depth: number): DlNode {
+  const children = convertChildren(node.children ?? [], depth + 1);
   // Tight list: unwrap single paragraph
   if (children.length === 1 && children[0].type === 'p') {
     return { type: 'li', children: children[0].children ?? [] };
@@ -208,11 +208,11 @@ function listItemNode(node: MdastNode): DlNode {
   return { type: 'li', children };
 }
 
-function tableNode(node: MdastNode): DlNode {
+function tableNode(node: MdastNode, depth: number): DlNode {
   const alignments = node.align ?? [];
   const rows = (node.children ?? []).map((row, rowIndex) => {
     const cells = (row.children ?? []).map((cell, colIndex) => {
-      return convertTableCell(cell, rowIndex === 0, alignments[colIndex]);
+      return convertTableCell(cell, rowIndex === 0, alignments[colIndex], depth + 2);
     });
     return { type: 'tr' as const, children: cells };
   });
@@ -223,10 +223,11 @@ function convertTableCell(
   cell: MdastNode,
   isHeader: boolean,
   alignment: string | null | undefined,
+  depth: number,
 ): DlNode {
   const result: DlNode = {
     type: 'td',
-    children: convertChildren(cell.children ?? []),
+    children: convertChildren(cell.children ?? [], depth + 1),
   };
   if (isHeader) result.header = true;
   if (alignment && alignment !== 'left') {
@@ -235,11 +236,11 @@ function convertTableCell(
   return result;
 }
 
-function tableCellNode(node: MdastNode): DlNode {
+function tableCellNode(node: MdastNode, depth: number): DlNode {
   // Standalone tableCell without parent context — no header/align info
   return {
     type: 'td',
-    children: convertChildren(node.children ?? []),
+    children: convertChildren(node.children ?? [], depth + 1),
   };
 }
 
@@ -251,14 +252,14 @@ function imageNode(node: MdastNode): DlNode | null {
   return result;
 }
 
-function linkNode(node: MdastNode): DlNode | null {
+function linkNode(node: MdastNode, depth: number): DlNode | null {
   const url = node.url ?? '';
   if (!isSafeUrl(url)) {
     // Unsafe link — emit children as plain inline content
-    const children = convertChildren(node.children ?? []);
+    const children = convertChildren(node.children ?? [], depth + 1);
     return children.length === 1 ? children[0] : { children };
   }
-  const children = convertChildren(node.children ?? []);
+  const children = convertChildren(node.children ?? [], depth + 1);
   // Simple text-only link: flatten to single node
   if (children.length === 1 && children[0].text !== undefined && !hasFormatting(children[0])) {
     return { text: children[0].text, link: url };
@@ -272,13 +273,73 @@ function hasFormatting(node: DlNode): boolean {
   return !!(node.bold || node.italic || node.strikethrough || node.code || node.children);
 }
 
-function convertChildren(nodes: MdastNode[]): DlNode[] {
+function convertChildren(nodes: MdastNode[], depth: number): DlNode[] {
+  if (depth >= MAX_DEPTH) return flatten(nodes);
   const result: DlNode[] = [];
   for (const child of nodes) {
-    const converted = convertNode(child);
+    const converted = convertNode(child, depth);
     if (converted !== null) result.push(converted);
   }
   return result;
+}
+
+// ─── Nesting cap ─────────────────────────────────────────────
+
+/**
+ * Deepest level the converter nests. Past it, every recursive step that
+ * follows (simplify, heading ids, the recursive component) would grow with
+ * the document: 3 KB of `>` overflowed the stack.
+ */
+export const MAX_DEPTH = 32;
+
+const CONTAINERS = new Set(['root', 'blockquote', 'list', 'listItem', 'table', 'tableRow', 'footnoteDefinition']);
+const PHRASING = new Set([
+  'text', 'inlineCode', 'emphasis', 'strong', 'delete', 'link', 'linkReference', 'break', 'inlineMath',
+]);
+
+/** Containers give up their nesting; everything else becomes a plain block (or text). Iterative. */
+function flatten(nodes: MdastNode[]): DlNode[] {
+  const result: DlNode[] = [];
+  const stack = [...nodes].reverse();
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (CONTAINERS.has(node.type)) {
+      stack.push(...[...(node.children ?? [])].reverse());
+      continue;
+    }
+    const flat = flatNode(node);
+    if (flat !== null) result.push(flat);
+  }
+  return result;
+}
+
+function flatNode(node: MdastNode): DlNode | null {
+  switch (node.type) {
+    case 'code':
+    case 'math':
+    case 'inlineMath':
+    case 'thematicBreak':
+    case 'image':
+    case 'html':
+      return convertNode(node, MAX_DEPTH);
+    default: {
+      const text = textOf(node);
+      if (!text) return null;
+      return PHRASING.has(node.type) ? { text } : { type: 'p', children: [{ text }] };
+    }
+  }
+}
+
+function textOf(node: MdastNode): string {
+  const parts: string[] = [];
+  const stack = [node];
+  while (stack.length > 0) {
+    const n = stack.pop()!;
+    if (n.type === 'html') continue;
+    if (n.value !== undefined) parts.push(n.value);
+    if (n.children) stack.push(...[...n.children].reverse());
+  }
+  return parts.join('');
 }
 
 // ─── Post-processing simplification ─────────────────────────

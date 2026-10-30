@@ -1,6 +1,7 @@
-import { Component, signal } from '@angular/core';
+import { Component, ErrorHandler, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { DocRendererComponent } from './doc-renderer.component';
+import { DOC_CONVERTER, DocRendererComponent } from './doc-renderer.component';
+import { DlNode } from './dl-node.model';
 import { markdownToDocLang } from './md-to-doclang';
 import { AssetResolver, InternalLink, LinkResolver, defaultAssetResolver, defaultLinkResolver } from './resolvers';
 
@@ -19,9 +20,11 @@ import { AssetResolver, InternalLink, LinkResolver, defaultAssetResolver, defaul
       [docPath]="docPath()"
       [linkResolver]="linkResolver()"
       [assetResolver]="assetResolver()"
-      (navigate)="navigated.push($event)"/>`,
+      (navigate)="navigated.push($event)"
+      (error)="errors.push($event)"/>`,
 })
 class HostComponent {
+  readonly errors: unknown[] = [];
   readonly markdown = signal<string | null>(null);
   readonly docPath = signal('guides/intro.md');
   readonly linkResolver = signal<LinkResolver>(defaultLinkResolver);
@@ -199,7 +202,77 @@ describe('DocRendererComponent', () => {
   });
 });
 
+function depth(node: DlNode): number {
+  let max = 0;
+  const stack: [DlNode, number][] = [[node, 1]];
+  while (stack.length) {
+    const [n, d] = stack.pop()!;
+    max = Math.max(max, d);
+    for (const c of n.children ?? []) stack.push([c, d + 1]);
+  }
+  return max;
+}
+
+describe('DocRendererComponent on hostile nesting', () => {
+  beforeEach(() => {
+    fixture = TestBed.createComponent(HostComponent);
+    host = fixture.componentInstance;
+  });
+
+  it('caps 3000 nested blockquotes at 32 levels and keeps the text', async () => {
+    const root = await render('>'.repeat(3000) + ' deep text', 'blockquote');
+    expect(root.querySelectorAll('blockquote').length).toBeLessThanOrEqual(32);
+    expect(root.textContent).toContain('deep text');
+    expect(host.errors).toEqual([]);
+  });
+
+  it('caps deeply nested lists and keeps the text', async () => {
+    const root = await render('- '.repeat(500) + 'leaf', 'li');
+    expect(root.querySelectorAll('ul').length).toBeLessThanOrEqual(32);
+    expect(root.textContent).toContain('leaf');
+  });
+});
+
+describe('DocRendererComponent when conversion fails', () => {
+  const failure = new Error('conversion failed');
+  let handled: unknown[];
+
+  beforeEach(() => {
+    handled = [];
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DOC_CONVERTER, useValue: (md: string) => md.startsWith('fail') ? Promise.reject(failure) : markdownToDocLang(md) },
+        { provide: ErrorHandler, useValue: { handleError: (e: unknown) => handled.push(e) } },
+      ],
+    });
+    fixture = TestBed.createComponent(HostComponent);
+    host = fixture.componentInstance;
+  });
+
+  it('clears the previous document, shows an error state, emits error and reports it', async () => {
+    const root = await render('# Before');
+    await render('fail now', '.grovemd-error');
+    expect(root.querySelector('h1')).toBeNull();
+    expect(root.querySelector('.grovemd-error')?.getAttribute('role')).toBe('alert');
+    expect(host.errors).toEqual([failure]);
+    expect(handled).toEqual([failure]);
+  });
+
+  it('recovers on the next document', async () => {
+    await render('fail now', '.grovemd-error');
+    const root = await render('# After', 'h1');
+    expect(root.querySelector('.grovemd-error')).toBeNull();
+  });
+});
+
 describe('markdownToDocLang', () => {
+  it('caps nesting at 32 levels, flattening the rest into plain blocks', async () => {
+    const node = await markdownToDocLang('>'.repeat(3000) + ' deep text\n\n' + '- '.repeat(500) + 'leaf');
+    expect(depth(node)).toBeLessThanOrEqual(34);
+    expect(JSON.stringify(node)).toContain('deep text');
+    expect(JSON.stringify(node)).toContain('leaf');
+  });
+
   it('parses, simplifies and gives headings their slug ids', async () => {
     const node = await markdownToDocLang('# Title\n\nSome **bold**.');
     expect(node.children?.[0]).toEqual(jasmine.objectContaining({ type: 'h', level: 1, id: 'title' }));
