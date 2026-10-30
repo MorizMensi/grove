@@ -16,13 +16,35 @@ const FORBID_TAGS = [
 ];
 const FORBID_ATTR = ['href', 'xlink:href', 'action', 'formaction', 'src'];
 
-/** Anything in CSS that can fetch: url(), image-set(), @import; backslashes go first so escapes can't hide them. */
-function stripFetchingCss(css: string): string {
-  return css
-    .replace(/\\/g, '')
-    .replace(/@import[^;]*;?/gi, '')
-    .replace(/url\s*\([^)]*\)/gi, 'none')
-    .replace(/image-set\s*\([^)]*\)/gi, 'none');
+/**
+ * Diagram text the renderer never hands to Mermaid. Mermaid lays a diagram out in the live page, so the
+ * browser fetches what its CSS and image shapes name before the second pass below sees the SVG. A
+ * blocklist of the routes known to fetch, not a proof that nothing else can: `fetching` is tested on the
+ * text with its backslashes removed, `cssEscape` on the raw text.
+ */
+export const REFUSED_DIAGRAM = {
+  fetching: /url\s*\(|image-set|src\s*\(|@import|\bimg["']?\s*:/i,
+  cssEscape: /\\[0-9a-f]/i,
+} as const;
+
+/** True when the diagram stays code: its text names a URL, an image or a CSS escape. */
+export function refusesDiagram(code: string): boolean {
+  return REFUSED_DIAGRAM.cssEscape.test(code) || REFUSED_DIAGRAM.fetching.test(code.replace(/\\/g, ''));
+}
+
+/** A URL in any attribute; Mermaid's own markers and clip paths are same-document `url(#id)` and stay. */
+const URL_REFERENCE = /url\s*\((?!#)/i;
+/** What opens a fetch in CSS. No `)` is needed: the CSS parser closes an open function at the end of the value. */
+const FETCHING_CSS = /url\s*\((?!#)|image-set\s*\(|src\s*\(|@import/i;
+
+/** Backslashes go first so escapes can't hide a name; a hex escape is refused outright. */
+function namesUrl(value: string): boolean {
+  return REFUSED_DIAGRAM.cssEscape.test(value) || URL_REFERENCE.test(value.replace(/\\/g, ''));
+}
+
+/** Any `@import` matches, so emptying the text leaves none however the keyword was nested. */
+function fetchesInCss(css: string): boolean {
+  return REFUSED_DIAGRAM.cssEscape.test(css) || FETCHING_CSS.test(css.replace(/\\/g, ''));
 }
 
 /** Mermaid and the second sanitiser, loaded on the first diagram: a document without one never pulls them in. */
@@ -44,6 +66,7 @@ export class MermaidService {
   }
 
   private async renderNow(code: string): Promise<SafeHtml | null> {
+    if (refusesDiagram(code)) return null;
     this.loading ??= load();
     const { mermaid, purifier } = await this.loading;
     const container = document.createElement('div');
@@ -73,10 +96,10 @@ async function load(): Promise<{ mermaid: Mermaid; purifier: Purifier }> {
   // An instance of its own, so the hooks Mermaid adds to the global DOMPurify never apply here.
   const purifier = DOMPurify(window);
   purifier.addHook('uponSanitizeAttribute', (_node, data) => {
-    if (data.attrName === 'style') data.attrValue = stripFetchingCss(data.attrValue);
+    if (namesUrl(data.attrValue) || (data.attrName === 'style' && fetchesInCss(data.attrValue))) data.keepAttr = false;
   });
   purifier.addHook('uponSanitizeElement', (node, data) => {
-    if (data.tagName === 'style' && node.textContent) node.textContent = stripFetchingCss(node.textContent);
+    if (data.tagName === 'style' && node.textContent && fetchesInCss(node.textContent)) node.textContent = '';
   });
   return { mermaid, purifier };
 }

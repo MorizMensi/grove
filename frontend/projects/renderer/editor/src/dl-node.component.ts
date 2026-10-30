@@ -8,7 +8,7 @@ import { DlNode } from 'grovemd-renderer/doclang';
 import { DlExtendedValue, normalize } from './dl-normalize';
 import { HighlightService, ownString } from './highlight.service';
 import { KatexService } from './katex.service';
-import { MermaidService } from './mermaid.service';
+import { MermaidService, refusesDiagram } from './mermaid.service';
 import { isSafeUrl } from 'grovemd-renderer/doclang';
 import { DEFAULT_RENDER_CONTEXT, DOC_RENDER_CONTEXT, ResolvedLink } from './resolvers';
 
@@ -68,8 +68,8 @@ export class DlNodeComponent implements OnChanges {
 
   copied = false;
   mermaidSvg: SafeHtml | null = null;
-  /** Past the document's diagram budget: shown as code with a note. */
-  diagramSkipped = false;
+  /** Why a Mermaid block shows as code: past the document's budget, or refused before Mermaid sees it. */
+  diagramNote: string | null = null;
 
   /** Accepts canonical DlNode or any extended form (string, array, shorthand children). */
   @Input() node!: DlNode | DlExtendedValue;
@@ -106,8 +106,8 @@ export class DlNodeComponent implements OnChanges {
       this.current.set(this.canonical);
       this.loadMath();
       this.loadHighlighter();
-      this.diagramSkipped = this.isMermaid && !this.context.claimDiagram();
-      if (this.isMermaid && !this.diagramSkipped) {
+      this.diagramNote = this.isMermaid ? this.noteForDiagram() : null;
+      if (this.isMermaid && !this.diagramNote) {
         this.mermaidSvg = null;
         this.mermaidService.render(this.codeText).then(svg => {
           this.mermaidSvg = svg;
@@ -117,6 +117,12 @@ export class DlNodeComponent implements OnChanges {
         this.mermaidSvg = null;
       }
     }
+  }
+
+  /** A refused diagram claims none of the budget. */
+  private noteForDiagram(): string | null {
+    if (refusesDiagram(this.codeText)) return 'Not drawn: this diagram names a URL, an image or a CSS escape.';
+    return this.context.claimDiagram() ? null : 'Not drawn: this document has more than 20 diagrams.';
   }
 
   get isMermaid(): boolean {

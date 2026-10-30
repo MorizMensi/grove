@@ -140,8 +140,16 @@ function styleText(root: Element): string {
   return [...attrs, ...sheets].join('\n');
 }
 
+/** Chrome keeps 250 entries by default; a full buffer would hide a probe. */
+function clearRequests(): void {
+  performance.setResourceTimingBufferSize(100000);
+  performance.clearResourceTimings();
+}
+
 describe('Mermaid output, with pass-through resolvers', () => {
   const ext = `http://127.0.0.1:9/${PROBE}`;
+
+  beforeEach(clearRequests);
   const flowchart = [
     '```mermaid',
     'graph TD',
@@ -155,7 +163,8 @@ describe('Mermaid output, with pass-through resolvers', () => {
   ].join('\n');
   const directives = [
     '```mermaid',
-    `%%{init: {"fontFamily": "x; background: url(${ext}/font.png)", "themeCSS": ".node rect { fill: url(${ext}/theme.png) }", "htmlLabels": true, "flowchart": {"htmlLabels": true}}}%%`,
+    // No url() here: that alone keeps a diagram from Mermaid (see below). The keys must be denied anyway.
+    `%%{init: {"fontFamily": "x; --${PROBE}-font: 1", "themeCSS": ".node rect { --${PROBE}-theme: 1 }", "htmlLabels": true, "flowchart": {"htmlLabels": true}}}%%`,
     'graph TD',
     `  E["<img src='${ext}/directive.png'>"] --> F`,
     '```',
@@ -197,6 +206,149 @@ describe('Mermaid output, with pass-through resolvers', () => {
   it('lets no request leave while rendering', async () => {
     await renderDiagrams([flowchart, directives, c4].join('\n\n'), 3);
     expect(probedRequests()).toEqual([]);
+  });
+});
+
+describe('Mermaid that makes the browser fetch, during layout or through its output', () => {
+  const same = `/api/v1/${PROBE}`;
+  const ext = `https://evil.example/${PROBE}`;
+
+  beforeEach(clearRequests);
+
+  /** Waits until every block is drawn or noted (or 3 s pass), then lets late fetches land. */
+  async function settle(md: string, count: number): Promise<HTMLElement> {
+    const root = await render(md);
+    const deadline = Date.now() + 3000;
+    while (root.querySelectorAll('.mermaid-diagram svg, .diagram-note').length < count && Date.now() < deadline) {
+      fixture.detectChanges();
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    await new Promise(resolve => setTimeout(resolve, 300));
+    fixture.detectChanges();
+    return root;
+  }
+
+  /** No request left, no attribute names a URL but `url(#…)`, and every block stayed code with a note. */
+  async function expectRefused(codes: string[]): Promise<void> {
+    const md = codes.map(c => '```mermaid\n' + c + '\n```').join('\n\n');
+    const root = await settle(md, codes.length);
+    expect(probedRequests()).toEqual([]);
+    expect(root.querySelector('.mermaid-diagram')).toBeNull();
+    expect(root.querySelectorAll('.diagram-note').length).toBe(codes.length);
+    expect(attributeValues(root).filter(v => /url\s*\((?!#)/i.test(v) || v.includes(PROBE))).toEqual([]);
+  }
+
+  it('refuses presentation attributes that take a URL (a)', async () => {
+    await expectRefused([
+      `sequenceDiagram\nrect url(${same}/seq#p)\nA->>B: x\nend`,
+      `sequenceDiagram\nrect url(${ext}/seq.svg#p)\nA->>B: x\nend`,
+      `C4Context\nPerson(p, "P")\nSystem(s, "S")\nRel(p, s, "uses")\n`
+        + `UpdateRelStyle(p, s, $textColor="url(${ext}/c4tc.svg#p)", $lineColor="url(${same}/c4lc#p)")`,
+    ]);
+  });
+
+  it('refuses an unterminated url( in a style (b)', async () => {
+    await expectRefused([
+      `block-beta\n  a["x"]\n  style a mask-image:url("${same}/block`,
+      `block-beta\n  a["x"]\n  style a mask-image:url("//evil.example/${PROBE}/block.png`,
+      `stateDiagram-v2\n  s1 --> s2\n  style s1 mask-image:url("${same}/state`,
+    ]);
+  });
+
+  it('refuses what fetches while Mermaid lays the diagram out (c)', async () => {
+    await expectRefused([
+      `stateDiagram-v2\n  s1 --> s2\n  classDef x mask-image:url(${same}/state-cls)\n  class s1 x`,
+      `stateDiagram-v2\n  s1 --> s2\n  classDef x mask-image:\\75rl(${same}/state-esc)\n  class s1 x`,
+      `stateDiagram-v2\n  s1 --> s2\n  classDef x mask-image:image-set("${same}/state-imgset" 1x)\n  class s1 x`,
+      `stateDiagram-v2\n  s1 --> s2\n  style s1 mask-image:url(${same}/state-style)`,
+      `flowchart LR\nA@{ img: "${same}/shape", label: "x" }\nA-->B`,
+      `flowchart LR\nA@{ img: "${ext}/shape.png", label: "x" }\nA-->B`,
+      `flowchart LR\nA@{ "img": "${same}/shape-q", label: "x" }\nA-->B`,
+      `flowchart LR\nA["x"]-->B\nclassDef x x:src(${same}/src)\nclass A x`,
+      `flowchart LR\nA["x"]-->B\nclassDef x x:1;@import "${same}/import.css"\nclass A x`,
+    ]);
+  });
+
+  it('refuses the re-check\'s codes3 set', async () => {
+    await expectRefused([
+      `sequenceDiagram\nrect url(${same}/danger-seq#p)\nA->>B: x\nend`,
+      `sequenceDiagram\nrect url(${ext}/seq-rect.svg#p)\nA->>B: x\nend`,
+      `C4Context\nPerson(p, "P")\nSystem(s, "S")\nRel(p, s, "uses")\n`
+        + `UpdateRelStyle(p, s, $textColor="url(${ext}/c4tc.svg#p)", $lineColor="url(${same}/c4lc#p)")`,
+      `block-beta\n  a["x"]\n  style a mask-image:url("//evil.example/${PROBE}/blockq.png`,
+      `block-beta\n  a["x"]\n  style a mask-image:url("${same}/blockq-same`,
+      `stateDiagram-v2\n  s1 --> s2\n  classDef x mask-image:url(${ext}/state-cls.png)\n  class s1 x`,
+      `stateDiagram-v2\n  s1 --> s2\n  classDef x mask-image:url(${same}/state-cls-same)\n  class s1 x`,
+      `flowchart LR\nA@{ img: "${ext}/shape-img.png", label: "x" }\nA-->B`,
+      `flowchart LR\nA@{ img: "${same}/danger-imgshape", label: "x" }\nA-->B`,
+    ]);
+  });
+
+  it('does not count a refused diagram against the 20-diagram budget', async () => {
+    const refused = `stateDiagram-v2\n  s1 --> s2\n  style s1 mask-image:url(${same}/budget)`;
+    const md = [refused, ...Array.from({ length: 20 }, (_, i) => `graph TD\n  A${i} --> B${i}`)]
+      .map(c => '```mermaid\n' + c + '\n```').join('\n\n');
+    const root = await render(md, r => r.querySelectorAll('.mermaid-diagram svg').length >= 20);
+    expect(root.querySelectorAll('.diagram-note').length).toBe(1);
+  });
+
+  it('draws ordinary diagrams with their styles and url(#…) markers intact', async () => {
+    const md = ['graph TD\n  A --> B', 'sequenceDiagram\nautonumber\nA->>B: x', 'stateDiagram-v2\n  s1 --> s2',
+      'classDiagram\nA <|-- B']
+      .map(c => '```mermaid\n' + c + '\n```').join('\n\n');
+    const root = await render(md, r => r.querySelectorAll('.mermaid-diagram svg').length === 4);
+    for (const svg of Array.from(root.querySelectorAll('.mermaid-diagram svg'))) {
+      expect(svg.querySelector('style')?.textContent?.length).toBeGreaterThan(100);
+    }
+    expect(root.querySelectorAll('.mermaid-diagram [marker-end^="url(#"]').length).toBeGreaterThan(0);
+    expect(root.querySelector('.diagram-note')).toBeNull();
+  });
+
+  describe('the second pass, on SVG Mermaid returned', () => {
+    let spy: jasmine.Spy;
+
+    beforeEach(() => {
+      spy = spyOn(mermaid, 'render');
+    });
+
+    async function drawn(svg: string): Promise<Element> {
+      spy.and.resolveTo({ svg, diagramType: 'flowchart' });
+      const root = await render('```mermaid\ngraph TD\n  A --> B\n```', '.mermaid-diagram svg');
+      return root.querySelector('.mermaid-diagram svg')!;
+    }
+
+    it('drops any attribute that takes a URL but keeps url(#…) (a)', async () => {
+      const svg = await drawn(`<svg xmlns="http://www.w3.org/2000/svg"><rect id="r" fill="url(${same}/fill#p)"/>`
+        + `<line id="l" stroke="u\\rl(${same}/stroke)" marker-end="url(#ok)"/>`
+        + `<path id="p" filter="URL ( ${same}/filter )" clip-path="url(#clip)"/></svg>`);
+      expect(svg.querySelector('#r')!.hasAttribute('fill')).toBeFalse();
+      expect(svg.querySelector('#l')!.hasAttribute('stroke')).toBeFalse();
+      expect(svg.querySelector('#l')!.getAttribute('marker-end')).toBe('url(#ok)');
+      expect(svg.querySelector('#p')!.hasAttribute('filter')).toBeFalse();
+      expect(svg.querySelector('#p')!.getAttribute('clip-path')).toBe('url(#clip)');
+      expect(attributeValues(svg).filter(v => v.includes(PROBE))).toEqual([]);
+    });
+
+    it('drops a style attribute on an opening url(, image-set(, src( or @import, closed or not (b)', async () => {
+      const svg = await drawn(`<svg xmlns="http://www.w3.org/2000/svg">`
+        + `<rect id="a" style="mask-image:url(&quot;${same}/a"/>`
+        + `<rect id="b" style="mask-image:image-set(&quot;${same}/b&quot; 1x)"/>`
+        + `<rect id="c" style="x:src(${same}/c"/>`
+        + `<rect id="d" style="mask-image:\\75rl(${same}/d)"/>`
+        + `<rect id="e" style="fill:red;stroke:url(#ok)"/></svg>`);
+      for (const id of ['a', 'b', 'c', 'd']) {
+        expect(svg.querySelector('#' + id)!.hasAttribute('style')).withContext(id).toBeFalse();
+      }
+      expect(svg.querySelector('#e')!.getAttribute('style')).toBe('fill:red;stroke:url(#ok)');
+    });
+
+    for (const css of [`.a{mask-image:url("${same}/a`, `@im@importport "${same}/b";`,
+      `.c{mask-image:\\75rl(${same}/c)}`, `.d{mask-image:image-set("${same}/d" 1x)}`]) {
+      it(`empties a <style> holding ${css.slice(0, 24)}… (b)`, async () => {
+        const svg = await drawn(`<svg xmlns="http://www.w3.org/2000/svg"><style>${css}</style><rect/></svg>`);
+        expect(svg.querySelector('style')?.textContent ?? '').toBe('');
+      });
+    }
   });
 });
 
