@@ -202,7 +202,7 @@ describe('DocRendererComponent', () => {
       host.linkResolver.set((href, docPath) => internal(`${docPath}/${href}`));
       const root = await render('[a](b.md)');
       host.docPath.set('other.md');
-      fixture.detectChanges();
+      await render('[a](b.md)', 'a[href="/app/other.md/b.md"]');
       expect(root.querySelector('a')?.getAttribute('href')).toBe('/app/other.md/b.md');
     });
   });
@@ -318,6 +318,40 @@ describe('DocRendererComponent when conversion fails', () => {
     await render('fail now', '.grovemd-error');
     const root = await render('# After', 'h1');
     expect(root.querySelector('.grovemd-error')).toBeNull();
+  });
+});
+
+describe('DocRendererComponent while a new document converts', () => {
+  let release: (doc: Awaited<ReturnType<typeof markdownToDocLang>>) => void;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [{
+        provide: DOC_CONVERTER,
+        useValue: (md: string) => md === 'slow'
+          ? new Promise(resolve => { release = resolve; })
+          : markdownToDocLang(md),
+      }],
+    });
+    fixture = TestBed.createComponent(HostComponent);
+    host = fixture.componentInstance;
+    host.linkResolver.set((href, docPath) => internal(`${docPath}/${href}`));
+  });
+
+  it('keeps the shown document\'s links on its own docPath until the new one lands', async () => {
+    host.docPath.set('one.md');
+    const root = await render('[a](b.md)');
+    host.docPath.set('two.md');
+    host.markdown.set('slow');
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    fixture.detectChanges();
+    expect(root.querySelector('a')?.getAttribute('href')).toBe('/app/one.md/b.md');
+
+    release(await markdownToDocLang('[c](d.md)'));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    fixture.detectChanges();
+    expect(root.querySelector('a')?.getAttribute('href')).toBe('/app/two.md/d.md');
   });
 });
 

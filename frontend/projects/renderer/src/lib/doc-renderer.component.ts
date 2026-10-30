@@ -1,5 +1,6 @@
 import {
   ChangeDetectionStrategy, Component, ErrorHandler, InjectionToken, effect, forwardRef, inject, input, output, signal,
+  untracked,
 } from '@angular/core';
 import { DlDocument, DlNode } from 'grovemd-renderer/doclang';
 import { markdownToDocLang } from 'grovemd-renderer/doclang';
@@ -30,17 +31,20 @@ export const DOC_CONVERTER = new InjectionToken<(markdown: string) => Promise<Dl
   standalone: true,
   imports: [DlNodeComponent],
   template: `
-    @if (dlNode(); as node) {
-      <dl-node [node]="node"/>
+    @if (shown(); as shown) {
+      <dl-node [node]="shown.node"/>
     } @else if (failed()) {
       <p class="grovemd-error" role="alert">This document could not be rendered.</p>
     }`,
   // contain: paint keeps anything a document positions oddly from painting over the host's page.
   styles: [':host { display: block; contain: paint; }'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [{ provide: DOC_RENDER_CONTEXT, useExisting: forwardRef(() => DocRendererComponent) }],
+  providers: [{
+    provide: DOC_RENDER_CONTEXT,
+    useFactory: () => inject(forwardRef(() => DocRendererComponent)).renderContext,
+  }],
 })
-export class DocRendererComponent implements DocRenderContext {
+export class DocRendererComponent {
   readonly markdown = input<string | null>(null);
   /** The document's own path, handed to the resolvers as their base. */
   readonly docPath = input<string>('');
@@ -50,8 +54,17 @@ export class DocRendererComponent implements DocRenderContext {
   /** The conversion failed; the view shows an error state instead of the document. */
   readonly error = output<unknown>();
 
-  protected readonly dlNode = signal<DlNode | null>(null);
+  /** The document on screen and the docPath it was converted for: its links never follow a newer one early. */
+  protected readonly shown = signal<{ node: DlNode; docPath: string } | null>(null);
   protected readonly failed = signal(false);
+
+  /** What the dl-node tree reads; DocRenderContext's own shape, so new members get defaults elsewhere. */
+  readonly renderContext: DocRenderContext = {
+    docPath: () => this.shown()?.docPath ?? untracked(this.docPath),
+    linkResolver: () => this.linkResolver(),
+    assetResolver: () => this.assetResolver(),
+    navigate: this.navigate,
+  };
   private readonly convert = inject(DOC_CONVERTER);
   private readonly errorHandler = inject(ErrorHandler);
   private generation = 0;
@@ -59,22 +72,24 @@ export class DocRendererComponent implements DocRenderContext {
   constructor() {
     effect(() => {
       const md = this.markdown();
+      // A new docPath converts again, so the node and its docPath change together.
+      const docPath = this.docPath();
       // A conversion that finishes after a newer one started is stale.
       const generation = ++this.generation;
       if (!md) {
-        this.dlNode.set(null);
+        this.shown.set(null);
         this.failed.set(false);
         return;
       }
       this.convert(md).then(
         doc => {
           if (generation !== this.generation) return;
-          this.dlNode.set(rootNode(doc));
+          this.shown.set({ node: rootNode(doc), docPath });
           this.failed.set(false);
         },
         (err: unknown) => {
           if (generation !== this.generation) return;
-          this.dlNode.set(null);
+          this.shown.set(null);
           this.failed.set(true);
           this.error.emit(err);
           this.errorHandler.handleError(err);
