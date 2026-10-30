@@ -47,20 +47,30 @@ export class HighlightService {
   highlight(code: string, language: string): string | null {
     const hljs = this.hljs;
     if (!hljs) return null;
-    // Map common aliases to registered names
-    const aliasMap: Record<string, string> = {
-      html: 'xml',
-      ts: 'typescript',
-      js: 'javascript',
-      sh: 'bash',
-      shell: 'bash',
-      yml: 'yaml',
-      py: 'python',
-    };
-    const resolved = aliasMap[language] ?? language;
-    if (!this.registered.has(language) && !hljs.getLanguage(resolved)) {
+    const resolved = ownString(ALIASES, language) ?? language;
+    try {
+      if (!this.registered.has(language) && !hljs.getLanguage(resolved)) return null;
+      return hljs.highlight(code, { language: resolved }).value;
+    } catch {
+      // A fence's name is document text; whatever it makes highlight.js do, the block shows plain.
       return null;
     }
-    return hljs.highlight(code, { language: resolved }).value;
   }
+}
+
+/** Common aliases to registered names. */
+const ALIASES: Readonly<Record<string, string>> = {
+  html: 'xml',
+  ts: 'typescript',
+  js: 'javascript',
+  sh: 'bash',
+  shell: 'bash',
+  yml: 'yaml',
+  py: 'python',
+};
+
+/** A lookup that ignores Object.prototype: a fence named `constructor` must not find a function. */
+export function ownString(table: Readonly<Record<string, string>>, key: string): string | undefined {
+  const value = Object.hasOwn(table, key) ? table[key] : undefined;
+  return typeof value === 'string' ? value : undefined;
 }

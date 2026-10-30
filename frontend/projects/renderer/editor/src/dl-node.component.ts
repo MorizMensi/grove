@@ -6,7 +6,7 @@ import { NgStyle, NgClass, NgTemplateOutlet, PlatformLocation } from '@angular/c
 import { SafeHtml } from '@angular/platform-browser';
 import { DlNode } from 'grovemd-renderer/doclang';
 import { DlExtendedValue, normalize } from './dl-normalize';
-import { HighlightService } from './highlight.service';
+import { HighlightService, ownString } from './highlight.service';
 import { KatexService } from './katex.service';
 import { MermaidService } from './mermaid.service';
 import { isSafeUrl } from 'grovemd-renderer/doclang';
@@ -132,8 +132,9 @@ export class DlNodeComponent implements OnChanges {
     if (this.canonical.background && HEX_COLOR_RE.test(this.canonical.background)) {
       s['background-color'] = this.canonical.background;
     }
-    if (this.canonical.fontFamily && FONT_FAMILY_MAP[this.canonical.fontFamily]) {
-      s['font-family'] = FONT_FAMILY_MAP[this.canonical.fontFamily];
+    const fontFamily = this.canonical.fontFamily && ownString(FONT_FAMILY_MAP, this.canonical.fontFamily);
+    if (fontFamily) {
+      s['font-family'] = fontFamily;
     }
     if (this.canonical.align) {
       s['text-align'] = this.canonical.align;
@@ -176,7 +177,7 @@ export class DlNodeComponent implements OnChanges {
   get displayLanguage(): string | null {
     const lang = this.canonical.language;
     if (!lang) return null;
-    return DlNodeComponent.LANG_DISPLAY[lang] ?? lang;
+    return ownString(DlNodeComponent.LANG_DISPLAY, lang) ?? lang;
   }
 
   get codeText(): string {

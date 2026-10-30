@@ -256,6 +256,20 @@ describe('math that tries to leave the document', () => {
   });
 });
 
+describe('code fences named after Object.prototype members', () => {
+  for (const name of ['constructor', '__proto__', 'toString']) {
+    it(`renders \`\`\`${name} as plain code and keeps the rest of the document`, async () => {
+      const root = await render(
+        '```ts\nconst a = 1;\n```\n\n```' + name + '\nbody of ' + name + '\n```\n\nafter the fence',
+        r => !!r.querySelector('.hljs-keyword') && (r.textContent ?? '').includes('after the fence'),
+      );
+      const labels = Array.from(root.querySelectorAll('.language-label')).map(l => l.textContent?.trim());
+      expect(labels).toEqual(['TypeScript', name]);
+      expect(root.textContent).toContain('body of ' + name);
+    });
+  }
+});
+
 describe('DlNodeComponent on DocLang it did not convert', () => {
   let nodeFixture: ComponentFixture<DlNodeComponent>;
 

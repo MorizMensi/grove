@@ -38,6 +38,9 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
   old one.
 - About 120 nested blockquotes no longer crash the view: the same
   32-level cap applies to the tree the view renders.
+- A code block whose language is named `constructor`, `__proto__` or
+  `toString` no longer stops the rest of the document rendering; it
+  shows as plain code.
 
 ### Removed
 
