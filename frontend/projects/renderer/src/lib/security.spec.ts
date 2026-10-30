@@ -1,0 +1,151 @@
+import { Component, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { DocRendererComponent } from './doc-renderer.component';
+import { DlNodeComponent } from './dl-node.component';
+import { DlNode } from './dl-node.model';
+import { AssetResolver, LinkResolver } from './resolvers';
+
+/**
+ * The guarantees the package makes to a host rendering untrusted documents.
+ * The resolvers here are the most permissive a host could write — every href
+ * internal or external as written, every src passed through — so whatever
+ * is dropped below is dropped by the renderer itself.
+ */
+
+const passThroughLinks: LinkResolver = href =>
+  /^[a-z]+:/i.test(href) ? { kind: 'external', href } : { kind: 'internal', href, route: href };
+const passThroughAssets: AssetResolver = src => src;
+
+@Component({
+  standalone: true,
+  imports: [DocRendererComponent],
+  template: `<grovemd-renderer [markdown]="markdown()" [linkResolver]="links" [assetResolver]="assets"/>`,
+})
+class HostComponent {
+  readonly markdown = signal<string | null>(null);
+  readonly links = passThroughLinks;
+  readonly assets = passThroughAssets;
+}
+
+const UNSAFE = [
+  'javascript:alert(1)',
+  ' JaVaScRiPt:alert(1)',
+  '&#106;avascript:alert(1)',
+  'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==',
+  'vbscript:msgbox(1)',
+  'file:///etc/passwd',
+  'blob:https://example.com/x',
+];
+
+let fixture: ComponentFixture<HostComponent>;
+
+async function render(md: string, ready = 'dl-node'): Promise<HTMLElement> {
+  fixture = TestBed.createComponent(HostComponent);
+  fixture.componentInstance.markdown.set(md);
+  const root = fixture.nativeElement as HTMLElement;
+  const deadline = Date.now() + 8000;
+  for (;;) {
+    fixture.detectChanges();
+    if (root.querySelector(ready)) return root;
+    if (Date.now() > deadline) throw new Error('timed out waiting for render');
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
+function hrefsAndSrcs(root: HTMLElement): string[] {
+  return Array.from(root.querySelectorAll('[href], [src]'))
+    .map(el => el.getAttribute('href') ?? el.getAttribute('src') ?? '');
+}
+
+describe('renderer security, with pass-through resolvers', () => {
+  for (const url of UNSAFE) {
+    it(`emits no link or image for ${url.trim()}`, async () => {
+      const root = await render(`[t](${url}) ![i](${url}) <${url.trim()}>`);
+      expect(root.querySelector('a, img')).toBeNull();
+    });
+  }
+
+  it('emits only http(s), mailto and scheme-less URLs', async () => {
+    const root = await render(
+      UNSAFE.map(u => `[x](${u})`).join(' ') + ' [ok](https://example.com/) ![ok](p.png)', 'img');
+    for (const url of hrefsAndSrcs(root)) {
+      expect(url).toMatch(/^(https?:\/\/|mailto:|[^:]*$)/i);
+    }
+    expect(hrefsAndSrcs(root).length).toBe(2);
+  });
+
+  it('drops raw HTML, block and inline', async () => {
+    const root = await render(
+      '<script>alert(1)</script>\n\n<iframe src="https://example.com"></iframe>\n\n'
+      + 'a <img src=x onerror="alert(1)"> <svg onload="alert(1)"></svg> <b style="x">b</b>',
+    );
+    expect(root.querySelector('script, iframe, img, svg, b, [onerror], [onload]')).toBeNull();
+    expect(root.textContent).not.toContain('alert');
+  });
+
+  it('renders KaTeX untrusted: no links, no HTML extensions', async () => {
+    const root = await render(
+      '$\\href{javascript:alert(1)}{a}$ $\\url{https://example.com}$ '
+      + '$\\htmlClass{x}{b}$ $\\htmlStyle{color:red}{c}$ $\\htmlData{foo=bar}{d}$',
+      '.math-inline',
+    );
+    const math = root.querySelectorAll('.math-inline');
+    expect(math.length).toBe(5);
+    expect(root.querySelector('.math-inline a, .math-inline .x, .math-inline [data-foo]')).toBeNull();
+  });
+
+  it('renders Mermaid strictly: no handlers, no javascript: targets', async () => {
+    const root = await render(
+      '```mermaid\ngraph TD\n  A["<img src=x onerror=alert(1)><script>alert(2)</script>"] --> B\n'
+      + '  click A "javascript:alert(3)"\n  click B callback\n```',
+      '.mermaid-diagram svg',
+    );
+    const svg = root.querySelector('.mermaid-diagram svg')!;
+    expect(svg.querySelector('script, [onerror], [onclick]')).toBeNull();
+    expect(svg.innerHTML).not.toContain('javascript:');
+  });
+
+  it('renders code as text, never as markup', async () => {
+    const root = await render('```html\n<img src=x onerror=alert(1)>\n```\n\n```\n<b>x</b>\n```');
+    expect(root.querySelector('pre img, pre b')).toBeNull();
+    expect(root.querySelector('pre')?.textContent).toContain('<img src=x onerror=alert(1)>');
+  });
+});
+
+describe('DlNodeComponent on DocLang it did not convert', () => {
+  let nodeFixture: ComponentFixture<DlNodeComponent>;
+
+  function renderNode(node: DlNode): HTMLElement {
+    nodeFixture = TestBed.createComponent(DlNodeComponent);
+    nodeFixture.componentRef.setInput('node', node);
+    nodeFixture.detectChanges();
+    return nodeFixture.nativeElement as HTMLElement;
+  }
+
+  for (const url of UNSAFE) {
+    it(`renders no anchor or image for ${url.trim()}`, () => {
+      const root = renderNode({
+        type: 'p',
+        children: [{ text: 'x', link: url }, { type: 'img', src: url }],
+      });
+      expect(root.querySelector('a, img')).toBeNull();
+    });
+  }
+
+  it('accepts only hex colours in style fields', () => {
+    const root = renderNode({
+      text: 'x',
+      color: 'red; background: url(https://example.com/track)',
+      background: 'expression(alert(1))',
+    });
+    const span = root.querySelector('span')!;
+    expect(span.getAttribute('style') ?? '').not.toContain('url(');
+    expect(span.style.color).toBe('');
+    expect(span.style.backgroundColor).toBe('');
+  });
+
+  it('accepts only plain icon names', () => {
+    const root = renderNode({ type: 'bi', icon: 'x" onmouseover="alert(1)' });
+    expect(root.querySelector('i')).toBeNull();
+  });
+});
