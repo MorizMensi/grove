@@ -37,4 +37,16 @@ describe('markdownToDocLang', () => {
   it('returns an empty root for a document with nothing to render', async () => {
     expect(await markdownToDocLang('<div>raw</div>')).toEqual({ children: [] });
   });
+  // remark-gfm's autolink transform overflows the stack on these; remark-parse alone does not.
+  for (const [name, md] of [['3000 nested list items', '- '.repeat(3000) + 'x'], ['10000 nested quotes', '>'.repeat(10000) + 'x']]) {
+    it(`renders ${name} without GFM instead of failing`, async () => {
+      const doc = await markdownToDocLang(md);
+      expect(JSON.stringify(doc)).toContain('"text":"x"');
+    });
+  }
+
+  it('keeps GFM for a document that does not overflow', async () => {
+    const doc = await markdownToDocLang('- '.repeat(5) + 'x ~~gone~~');
+    expect(JSON.stringify(doc)).toContain('"strikethrough":true');
+  });
 });

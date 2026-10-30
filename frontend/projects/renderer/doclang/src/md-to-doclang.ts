@@ -50,6 +50,9 @@ export function convertMdast(root: MdastRoot): DlNode {
 /**
  * Parse a Markdown string and convert it to canonical DocLang.
  * Dynamically imports remark so the module loads even without it installed.
+ * remark-gfm's autolink transform recurses with the nesting and overflows
+ * the stack on deep input (3000 nested `- `) that remark-parse alone
+ * survives, so a RangeError retries once without GFM; a second one throws.
  */
 export async function toDocLang(markdown: string): Promise<DlNode> {
   const { unified } = await import('unified');
@@ -57,12 +60,18 @@ export async function toDocLang(markdown: string): Promise<DlNode> {
   const { default: remarkGfm } = await import('remark-gfm');
   const { default: remarkMath } = await import('remark-math');
 
-  const tree = unified()
-    .use(remarkParse)
-    .use(remarkGfm)
-    .use(remarkMath)
-    .parse(markdown) as MdastRoot;
-
+  const parse = (gfm: boolean): MdastRoot => {
+    const processor = unified().use(remarkParse);
+    if (gfm) processor.use(remarkGfm);
+    return processor.use(remarkMath).parse(markdown) as MdastRoot;
+  };
+  let tree: MdastRoot;
+  try {
+    tree = parse(true);
+  } catch (e) {
+    if (!(e instanceof RangeError)) throw e;
+    tree = parse(false);
+  }
   return convertMdast(tree);
 }
 
