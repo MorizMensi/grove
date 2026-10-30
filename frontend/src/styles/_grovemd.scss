@@ -1,0 +1,101 @@
+/* ════════════════════════════════════════════════════════════════
+   Grove → grovemd-renderer
+   The renderer reads --grovemd-* variables only; these map Grove's
+   tokens onto them. Declared on dl-node, not :root, so every override
+   of a Grove token above a document (print mode, a themed panel)
+   still reaches it, exactly as when the renderer read the tokens
+   directly.
+   ════════════════════════════════════════════════════════════════ */
+
+dl-node {
+  --grovemd-color-bg-blockquote: var(--color-bg-blockquote);
+  --grovemd-color-bg-code-block: var(--color-bg-code-block);
+  --grovemd-color-bg-code-inline: var(--color-bg-code-inline);
+  --grovemd-color-bg-hover: var(--color-bg-hover);
+  --grovemd-color-bg-inset: var(--color-bg-inset);
+  --grovemd-color-bg-table-header: var(--color-bg-table-header);
+  --grovemd-color-bg-table-stripe: var(--color-bg-table-stripe);
+  --grovemd-color-border-code-inline: var(--color-border-code-inline);
+  --grovemd-color-border-default: var(--color-border-default);
+  --grovemd-color-border-focus: var(--color-border-focus);
+  --grovemd-color-border-muted: var(--color-border-muted);
+  --grovemd-color-border-strong: var(--color-border-strong);
+  --grovemd-color-link-underline: var(--color-link-underline);
+  --grovemd-color-success-icon: var(--color-success-icon);
+  --grovemd-color-text-code: var(--color-text-code);
+  --grovemd-color-text-code-inline: var(--color-text-code-inline);
+  --grovemd-color-text-heading: var(--color-text-heading);
+  --grovemd-color-text-link: var(--color-text-link);
+  --grovemd-color-text-link-hover: var(--color-text-link-hover);
+  --grovemd-color-text-muted: var(--color-text-muted);
+  --grovemd-color-text-primary: var(--color-text-primary);
+  --grovemd-color-text-secondary: var(--color-text-secondary);
+  --grovemd-duration-fast: var(--duration-fast);
+  --grovemd-duration-normal: var(--duration-normal);
+  --grovemd-easing-default: var(--easing-default);
+  --grovemd-font-mono: var(--font-mono);
+  --grovemd-font-sans: var(--font-sans);
+  --grovemd-font-size-2xl: var(--font-size-2xl);
+  --grovemd-font-size-3xl: var(--font-size-3xl);
+  --grovemd-font-size-4xl: var(--font-size-4xl);
+  --grovemd-font-size-base: var(--font-size-base);
+  --grovemd-font-size-sm: var(--font-size-sm);
+  --grovemd-font-size-xl: var(--font-size-xl);
+  --grovemd-font-size-xs: var(--font-size-xs);
+  --grovemd-font-weight-semibold: var(--font-weight-semibold);
+  --grovemd-hljs-addition: var(--hljs-addition);
+  --grovemd-hljs-addition-bg: var(--hljs-addition-bg);
+  --grovemd-hljs-attr: var(--hljs-attr);
+  --grovemd-hljs-built-in: var(--hljs-built-in);
+  --grovemd-hljs-bullet: var(--hljs-bullet);
+  --grovemd-hljs-comment: var(--hljs-comment);
+  --grovemd-hljs-deletion: var(--hljs-deletion);
+  --grovemd-hljs-deletion-bg: var(--hljs-deletion-bg);
+  --grovemd-hljs-doctag: var(--hljs-doctag);
+  --grovemd-hljs-emphasis: var(--hljs-emphasis);
+  --grovemd-hljs-formula: var(--hljs-formula);
+  --grovemd-hljs-keyword: var(--hljs-keyword);
+  --grovemd-hljs-link: var(--hljs-link);
+  --grovemd-hljs-literal: var(--hljs-literal);
+  --grovemd-hljs-meta: var(--hljs-meta);
+  --grovemd-hljs-name: var(--hljs-name);
+  --grovemd-hljs-number: var(--hljs-number);
+  --grovemd-hljs-operator: var(--hljs-operator);
+  --grovemd-hljs-punctuation: var(--hljs-punctuation);
+  --grovemd-hljs-regexp: var(--hljs-regexp);
+  --grovemd-hljs-section: var(--hljs-section);
+  --grovemd-hljs-selector-attr: var(--hljs-selector-attr);
+  --grovemd-hljs-selector-class: var(--hljs-selector-class);
+  --grovemd-hljs-selector-id: var(--hljs-selector-id);
+  --grovemd-hljs-selector-pseudo: var(--hljs-selector-pseudo);
+  --grovemd-hljs-selector-tag: var(--hljs-selector-tag);
+  --grovemd-hljs-string: var(--hljs-string);
+  --grovemd-hljs-strong: var(--hljs-strong);
+  --grovemd-hljs-subst: var(--hljs-subst);
+  --grovemd-hljs-symbol: var(--hljs-symbol);
+  --grovemd-hljs-template-variable: var(--hljs-template-variable);
+  --grovemd-hljs-title: var(--hljs-title);
+  --grovemd-hljs-title-class: var(--hljs-title-class);
+  --grovemd-hljs-title-function: var(--hljs-title-function);
+  --grovemd-hljs-type: var(--hljs-type);
+  --grovemd-hljs-variable: var(--hljs-variable);
+  --grovemd-line-height-normal: var(--line-height-normal);
+  --grovemd-line-height-tight: var(--line-height-tight);
+  --grovemd-radius-full: var(--radius-full);
+  --grovemd-radius-lg: var(--radius-lg);
+  --grovemd-radius-md: var(--radius-md);
+  --grovemd-radius-sm: var(--radius-sm);
+  --grovemd-shadow-sm: var(--shadow-sm);
+  --grovemd-shadow-xs: var(--shadow-xs);
+  --grovemd-space-1: var(--space-1);
+  --grovemd-space-12: var(--space-12);
+  --grovemd-space-2: var(--space-2);
+  --grovemd-space-3: var(--space-3);
+  --grovemd-space-4: var(--space-4);
+  --grovemd-space-6: var(--space-6);
+  --grovemd-space-8: var(--space-8);
+}
+
+html[data-mode="dark"] dl-node {
+  --grovemd-mermaid-filter: invert(93%) hue-rotate(180deg);
+}

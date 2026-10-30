@@ -7,13 +7,13 @@
 /* ── Inline Code (pill style) ───────────────────────────────── */
 
 .dl-code {
-  font-family: var(--font-mono);
+  font-family: var(--grovemd-font-mono);
   font-size: 0.85em;
   padding: 0.15em 0.4em;
-  background: var(--color-bg-code-inline);
-  color: var(--color-text-code-inline);
-  border: 1px solid var(--color-border-code-inline);
-  border-radius: var(--radius-md);
+  background: var(--grovemd-color-bg-code-inline);
+  color: var(--grovemd-color-text-code-inline);
+  border: 1px solid var(--grovemd-color-border-code-inline);
+  border-radius: var(--grovemd-radius-md);
   white-space: break-spaces;
   word-wrap: break-word;
   box-decoration-break: clone;
@@ -26,38 +26,38 @@
   display: inline-block;
   width: 0.7em;
   height: 0.7em;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--color-border-muted);
+  border-radius: var(--grovemd-radius-full);
+  border: 1px solid var(--grovemd-color-border-muted);
   vertical-align: baseline;
   margin-left: 0.3em;
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--grovemd-shadow-xs);
 }
 
 /* ── Links ──────────────────────────────────────────────────── */
 
 a {
-  color: var(--color-text-link);
+  color: var(--grovemd-color-text-link);
   text-decoration: underline;
-  text-decoration-color: var(--color-link-underline);
+  text-decoration-color: var(--grovemd-color-link-underline);
   text-underline-offset: 0.15em;
   text-decoration-skip-ink: auto;
-  transition: color var(--duration-normal) var(--easing-default),
-              text-decoration-color var(--duration-normal) var(--easing-default);
+  transition: color var(--grovemd-duration-normal) var(--grovemd-easing-default),
+              text-decoration-color var(--grovemd-duration-normal) var(--grovemd-easing-default);
 
   &:hover {
-    color: var(--color-text-link-hover);
+    color: var(--grovemd-color-text-link-hover);
     text-decoration-color: currentColor;
   }
 
   &:focus-visible {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px solid var(--grovemd-color-border-focus);
     outline-offset: 2px;
     border-radius: 2px;
     text-decoration: none;
   }
 
   &:active {
-    color: var(--color-text-link-hover);
+    color: var(--grovemd-color-text-link-hover);
   }
 }
 
@@ -67,7 +67,7 @@ h1 a, h2 a, h3 a, h4 a, h5 a, h6 a {
   text-decoration: none;
 
   &:hover {
-    color: var(--color-text-link);
+    color: var(--grovemd-color-text-link);
     text-decoration: underline;
   }
 }
@@ -83,7 +83,7 @@ h1 a, h2 a, h3 a, h4 a, h5 a, h6 a {
 /* ── Inline Formatting ──────────────────────────────────────── */
 
 .dl-bold {
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--grovemd-font-weight-semibold);
 }
 
 .dl-italic {

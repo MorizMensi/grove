@@ -344,3 +344,71 @@ describe('md-node (Grove rendering contract)', () => {
     });
   });
 });
+
+describe('md-node styling under Grove\'s theme', () => {
+  const html = document.documentElement;
+  let saved: { theme?: string; mode?: string };
+
+  beforeEach(() => {
+    saved = { theme: html.dataset['theme'], mode: html.dataset['mode'] };
+    html.dataset['theme'] = 'grove';
+  });
+
+  afterEach(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete html.dataset[key];
+      else html.dataset[key] = value;
+    }
+  });
+
+  /** What Grove's own token computes to for one property, outside the renderer. */
+  function token(property: string, name: string): string {
+    const probe = document.createElement('div');
+    probe.style.setProperty(property, `var(${name})`);
+    document.body.appendChild(probe);
+    const value = getComputedStyle(probe).getPropertyValue(property);
+    probe.remove();
+    return value;
+  }
+
+  function computed(root: HTMLElement, selector: string, property: string): string {
+    return getComputedStyle(root.querySelector(selector)!).getPropertyValue(property);
+  }
+
+  const DOC = '# Title\n\n## Second\n\nSee [o](other.md) and `code`.\n\n> quoted\n\n'
+    + '| a |\n|---|\n| 1 |\n\n```ts\nconst x = 1;\n```';
+
+  const samples: [string, string, string][] = [
+    ['h1', 'color', '--color-text-heading'],
+    ['h1', 'font-size', '--font-size-4xl'],
+    ['h1', 'border-bottom-color', '--color-border-default'],
+    ['h2', 'margin-top', '--space-12'],
+    ['a.dl-link-screen', 'color', '--color-text-link'],
+    ['.dl-code', 'background-color', '--color-bg-code-inline'],
+    ['.dl-code', 'color', '--color-text-code-inline'],
+    ['.dl-code', 'font-family', '--font-mono'],
+    ['td', 'padding-left', '--space-4'],
+    ['td', 'border-bottom-color', '--color-border-default'],
+    ['blockquote', 'border-left-color', '--color-border-strong'],
+    ['.hljs-keyword', 'color', '--hljs-keyword'],
+  ];
+
+  for (const mode of ['light', 'dark']) {
+    it(`reads Grove's tokens in ${mode} mode`, async () => {
+      html.dataset['mode'] = mode;
+      const root = await render(DOC, '.hljs-keyword');
+      for (const [selector, property, name] of samples) {
+        expect(`${selector} ${property}: ${computed(root, selector, property)}`)
+          .toBe(`${selector} ${property}: ${token(property, name)}`);
+      }
+    });
+  }
+
+  it('inverts Mermaid diagrams in dark mode only', async () => {
+    html.dataset['mode'] = 'light';
+    const root = await render('```mermaid\ngraph TD\n  A --> B\n```', '.mermaid-diagram svg');
+    expect(computed(root, '.mermaid-diagram svg', 'filter')).toBe('none');
+    html.dataset['mode'] = 'dark';
+    expect(computed(root, '.mermaid-diagram svg', 'filter')).toBe('invert(0.93) hue-rotate(180deg)');
+  });
+});

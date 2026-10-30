@@ -1,20 +1,18 @@
 /* ════════════════════════════════════════════════════════════════
    DlNode — Mermaid diagrams
-   Host, inner <svg>, dark-mode inversion
+   Host, inner <svg>, the host-set filter (dark-mode inversion)
    ════════════════════════════════════════════════════════════════ */
 
 .mermaid-diagram {
   text-align: center;
   overflow-x: auto;
-  margin: 0 0 var(--space-4) 0;
-  padding: var(--space-4);
+  margin: 0 0 var(--grovemd-space-4) 0;
+  padding: var(--grovemd-space-4);
 
   ::ng-deep svg {
     max-width: 100%;
     height: auto;
+    /* The host's dark mode sets an inversion here; renderer.css does so under html[data-mode="dark"]. */
+    filter: var(--grovemd-mermaid-filter, none);
   }
-}
-
-:host-context(html[data-mode="dark"]) .mermaid-diagram ::ng-deep svg {
-  filter: invert(93%) hue-rotate(180deg);
 }
