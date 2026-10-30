@@ -45,6 +45,9 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
   render one at a time, at most 20 per document (the rest stay as
   code with a note), and code blocks over 64 KB are shown without
   highlighting.
+- Headings always get distinct ids: `# a`, `# a`, `# a-1` used to
+  give two `a-1`. A heading whose id would start with `mermaid-` gets
+  a suffix, so it never picks up a diagram's styles.
 
 ### Removed
 

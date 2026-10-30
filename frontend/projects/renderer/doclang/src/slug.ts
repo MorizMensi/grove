@@ -24,17 +24,25 @@ export function headingSlug(node: DlNode): string {
   return slugify(extractText(node));
 }
 
+/** Mermaid scopes each diagram's CSS to `#mermaid-<n>`: a heading must never take such an id. */
+const MERMAID_PREFIX = 'mermaid-';
+
 export class SlugTracker {
-  private readonly seen = new Map<string, number>();
+  private readonly used = new Set<string>();
+  private readonly next = new Map<string, number>();
 
+  /** A slug no earlier heading has: `a`, `a-1`, `a-2`…, skipping any a heading already spelled. */
   track(node: DlNode): string | null {
-    const slug = headingSlug(node);
+    let slug = headingSlug(node);
     if (!slug) return null;
+    if (slug.startsWith(MERMAID_PREFIX)) slug += '-heading';
 
-    const count = this.seen.get(slug) ?? 0;
-    this.seen.set(slug, count + 1);
-
-    return count === 0 ? slug : `${slug}-${count}`;
+    let id = slug;
+    let n = this.next.get(slug) ?? 1;
+    while (this.used.has(id)) id = `${slug}-${n++}`;
+    this.next.set(slug, n);
+    this.used.add(id);
+    return id;
   }
 }
 
