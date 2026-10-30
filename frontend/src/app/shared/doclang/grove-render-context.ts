@@ -3,9 +3,9 @@ import { LocationStrategy } from '@angular/common';
 import { ActivatedRoute, Params, Router } from '@angular/router';
 import { CONTENT_URL_PREFIX } from '@shared/content-url';
 import {
-  AssetResolver, DOC_RENDER_CONTEXT, DocRenderContext, HAS_SCHEME_RE, InternalLink, LinkResolver,
-  resolveRelative,
+  AssetResolver, DocRenderContext, InternalLink, LinkResolver, provideDocRenderContext, resolveRelative,
 } from 'grovemd-renderer';
+import { HAS_SCHEME_RE } from 'grovemd-renderer/doclang';
 
 /**
  * Grove's answers to the renderer's questions: the document is the routed
@@ -28,7 +28,7 @@ export function groveRenderContext(): DocRenderContext {
 
 /** For hosts that mount `DlNodeComponent` themselves, like the editor's block widgets. */
 export function provideGroveRenderContext(): Provider {
-  return { provide: DOC_RENDER_CONTEXT, useFactory: groveRenderContext };
+  return provideDocRenderContext(groveRenderContext);
 }
 
 function groveLinkResolver(route: ActivatedRoute, injector: Injector): LinkResolver {

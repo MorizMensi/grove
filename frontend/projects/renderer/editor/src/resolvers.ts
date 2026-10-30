@@ -1,4 +1,4 @@
-import { InjectionToken } from '@angular/core';
+import { InjectionToken, Provider } from '@angular/core';
 import { HAS_SCHEME_RE } from 'grovemd-renderer/doclang';
 
 /** A link the host routes itself: `href` goes on the anchor, `route` comes back in `navigate`. */
@@ -60,3 +60,20 @@ export const DEFAULT_RENDER_CONTEXT: DocRenderContext = {
   assetResolver: () => defaultAssetResolver,
   navigate: { emit: () => undefined },
 };
+
+/**
+ * Provides DOC_RENDER_CONTEXT for hosts that mount DlNodeComponent
+ * themselves. Members left out get the defaults, so a member added later
+ * never breaks a host. A factory runs in an injection context.
+ */
+export function provideDocRenderContext(
+  context: Partial<DocRenderContext> | (() => Partial<DocRenderContext>),
+): Provider {
+  return {
+    provide: DOC_RENDER_CONTEXT,
+    useFactory: (): DocRenderContext => ({
+      ...DEFAULT_RENDER_CONTEXT,
+      ...(typeof context === 'function' ? context() : context),
+    }),
+  };
+}

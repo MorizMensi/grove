@@ -1,28 +1,20 @@
 /*
- * grovemd-renderer — public API. See docs/renderer.md in Grove's repository.
+ * grovemd-renderer — the stable API. See docs/renderer.md in Grove's repository.
+ * Framework-free conversion: grovemd-renderer/doclang.
  */
 
-// The component most hosts need.
 export { DocRendererComponent } from './lib/doc-renderer.component';
-
-// The host's side of the contract.
 export {
-  DOC_RENDER_CONTEXT,
-  defaultAssetResolver,
-  defaultLinkResolver,
-} from './lib/resolvers';
+  ɵdefaultAssetResolver as defaultAssetResolver,
+  ɵdefaultLinkResolver as defaultLinkResolver,
+  ɵprovideDocRenderContext as provideDocRenderContext,
+} from 'grovemd-renderer/editor';
 export type {
-  AssetResolver,
   DocRenderContext,
-  ExternalLink,
-  InternalLink,
-  LinkResolver,
-  ResolvedLink,
-} from './lib/resolvers';
-export { HAS_SCHEME_RE, isSafeUrl, resolveRelative, markdownToDocLang } from 'grovemd-renderer/doclang';
-export { ɵsimplify as simplify, ɵtoDocLang as toDocLang } from 'grovemd-renderer/doclang';
-export type { Alignment, BlockType, DlNode, FontFamily, FontSize } from 'grovemd-renderer/doclang';
-export type { DlExtendedValue, DlNodeExtended } from './lib/dl-normalize';
-
-// For hosts that render DocLang they converted themselves.
-export { DlNodeComponent } from './lib/dl-node.component';
+  ɵAssetResolver as AssetResolver,
+  ɵExternalLink as ExternalLink,
+  ɵInternalLink as InternalLink,
+  ɵLinkResolver as LinkResolver,
+  ɵResolvedLink as ResolvedLink,
+} from 'grovemd-renderer/editor';
+export { isSafeUrl, resolveRelative } from 'grovemd-renderer/doclang';

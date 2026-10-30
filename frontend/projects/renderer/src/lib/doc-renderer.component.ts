@@ -2,12 +2,12 @@ import {
   ChangeDetectionStrategy, Component, ErrorHandler, InjectionToken, effect, forwardRef, inject, input, output, signal,
 } from '@angular/core';
 import { DlNode } from 'grovemd-renderer/doclang';
-import { DlNodeComponent } from './dl-node.component';
 import { markdownToDocLang } from 'grovemd-renderer/doclang';
 import {
-  AssetResolver, DOC_RENDER_CONTEXT, DocRenderContext, InternalLink, LinkResolver,
-  defaultAssetResolver, defaultLinkResolver,
-} from './resolvers';
+  DOC_RENDER_CONTEXT, DlNodeComponent, DocRenderContext, ɵAssetResolver as AssetResolver,
+  ɵInternalLink as InternalLink, ɵLinkResolver as LinkResolver,
+  ɵdefaultAssetResolver as defaultAssetResolver, ɵdefaultLinkResolver as defaultLinkResolver,
+} from 'grovemd-renderer/editor';
 
 /** The Markdown → DocLang step, a token only so specs can make it fail. Not public. */
 export const DOC_CONVERTER = new InjectionToken<(markdown: string) => Promise<DlNode>>('DOC_CONVERTER', {

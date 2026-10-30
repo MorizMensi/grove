@@ -347,58 +347,46 @@ function textOf(node: MdastNode): string {
 /**
  * Simplify a DocLang tree by merging adjacent text nodes,
  * unwrapping single-child wrappers, and removing empty nodes.
- * Applied in-place and returned.
+ * Returns a new tree; the argument is never modified.
  */
 export function simplify(node: DlNode): DlNode {
-  if (node.children) {
-    node.children = node.children
-      .map(simplify)
-      .filter(isNonEmpty);
-    node.children = mergeAdjacentText(node.children);
+  if (!node.children) return node;
+  const children = mergeAdjacentText(node.children.map(simplify).filter(isNonEmpty));
 
-    // Flatten formatting wrapper with single text child:
-    // { bold: true, children: [{ text: "x" }] } → { text: "x", bold: true }
-    if (
-      node.children.length === 1
-      && !node.type && !node.text && !node.link
-      && isFormattingOnly(node)
-      && node.children[0].text !== undefined
-      && !node.children[0].children
-    ) {
-      const child = node.children[0];
-      const merged: DlNode = { text: child.text };
-      if (node.bold) merged.bold = true;
-      if (node.italic) merged.italic = true;
-      if (node.strikethrough) merged.strikethrough = true;
-      if (node.code) merged.code = true;
-      if (child.bold) merged.bold = true;
-      if (child.italic) merged.italic = true;
-      if (child.strikethrough) merged.strikethrough = true;
-      if (child.code) merged.code = true;
-      if (child.link) merged.link = child.link;
-      return merged;
-    }
-
-    // Unwrap paragraph with single block-type child (e.g., <p><img></p>)
-    if (
-      node.type === 'p'
-      && node.children.length === 1
-      && node.children[0].type
-    ) {
-      return node.children[0];
-    }
-
-    // Unwrap single-child wrapper (only if node has no own properties)
-    if (
-      node.children.length === 1
-      && !node.type && !node.text
-      && !node.bold && !node.italic && !node.strikethrough && !node.code
-      && !node.link
-    ) {
-      return node.children[0];
-    }
+  // Flatten formatting wrapper with single text child:
+  // { bold: true, children: [{ text: "x" }] } → { text: "x", bold: true }
+  if (
+    children.length === 1
+    && !node.type && !node.text && !node.link
+    && isFormattingOnly(node)
+    && children[0].text !== undefined
+    && !children[0].children
+  ) {
+    const child = children[0];
+    const merged: DlNode = { text: child.text };
+    if (node.bold || child.bold) merged.bold = true;
+    if (node.italic || child.italic) merged.italic = true;
+    if (node.strikethrough || child.strikethrough) merged.strikethrough = true;
+    if (node.code || child.code) merged.code = true;
+    if (child.link) merged.link = child.link;
+    return merged;
   }
-  return node;
+
+  // Unwrap paragraph with single block-type child (e.g., <p><img></p>)
+  if (node.type === 'p' && children.length === 1 && children[0].type) {
+    return children[0];
+  }
+
+  // Unwrap single-child wrapper (only if node has no own properties)
+  if (
+    children.length === 1
+    && !node.type && !node.text
+    && !node.bold && !node.italic && !node.strikethrough && !node.code
+    && !node.link
+  ) {
+    return children[0];
+  }
+  return { ...node, children };
 }
 
 function isFormattingOnly(node: DlNode): boolean {
@@ -423,7 +411,7 @@ function mergeAdjacentText(children: DlNode[]): DlNode[] {
       && !prev.children && !node.children
       && sameStyle(prev, node)
     ) {
-      prev.text += node.text;
+      result[result.length - 1] = { ...prev, text: prev.text + node.text };
     } else {
       result.push(node);
     }

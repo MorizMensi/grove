@@ -159,6 +159,7 @@
           "options": {
             "polyfills": ["zone.js", "zone.js/testing"],
             "tsConfig": "projects/renderer/tsconfig.spec.json",
+            "include": ["../doclang/**/*.spec.ts", "../editor/**/*.spec.ts", "**/*.spec.ts"],
             "karmaConfig": "karma.conf.js",
             "inlineStyleLanguage": "scss",
             "styles": ["node_modules/katex/dist/katex.min.css"]

@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DOC_CONVERTER, DocRendererComponent } from './doc-renderer.component';
 import { DlNode } from 'grovemd-renderer/doclang';
 import { markdownToDocLang } from 'grovemd-renderer/doclang';
-import { AssetResolver, InternalLink, LinkResolver, defaultAssetResolver, defaultLinkResolver } from './resolvers';
+import { AssetResolver, InternalLink, LinkResolver, defaultAssetResolver, defaultLinkResolver } from 'grovemd-renderer';
 
 /**
  * The renderer's contract with its host, without a router: the host decides

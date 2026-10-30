@@ -7,7 +7,7 @@ import {
   createComponent,
   inject,
 } from '@angular/core';
-import { DlNode, DlNodeComponent, simplify, toDocLang } from 'grovemd-renderer';
+import { DlNode, DlNodeComponent, simplify, toDocLang } from 'grovemd-renderer/editor';
 
 /**
  * Manages the lifecycle of DlNodeComponent instances mounted inside

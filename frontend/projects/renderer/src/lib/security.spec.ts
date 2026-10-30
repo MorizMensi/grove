@@ -1,9 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DocRendererComponent } from './doc-renderer.component';
-import { DlNodeComponent } from './dl-node.component';
+import { DlNodeComponent } from 'grovemd-renderer/editor';
 import { DlNode } from 'grovemd-renderer/doclang';
-import { AssetResolver, LinkResolver } from './resolvers';
+import { AssetResolver, LinkResolver } from 'grovemd-renderer';
 
 /**
  * The guarantees the package makes to a host rendering untrusted documents.
