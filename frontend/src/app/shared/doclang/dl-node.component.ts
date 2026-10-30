@@ -1,15 +1,16 @@
-import { Component, Input, ChangeDetectionStrategy, ChangeDetectorRef, OnChanges, SimpleChanges, inject } from '@angular/core';
+import {
+  Component, Input, ChangeDetectionStrategy, ChangeDetectorRef, OnChanges, SimpleChanges,
+  computed, inject, signal,
+} from '@angular/core';
 import { NgStyle, NgClass, NgTemplateOutlet } from '@angular/common';
 import { SafeHtml } from '@angular/platform-browser';
-import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DlNode } from './dl-node.model';
 import { DlExtendedValue, normalize } from './dl-normalize';
 import { HighlightService } from './highlight.service';
 import { KatexService } from './katex.service';
 import { MermaidService } from './mermaid.service';
-import { HAS_SCHEME_RE, isSafeUrl } from '../../core/utils/url-safety';
-import { resolveRelative } from '../../core/utils/resolve-content-url';
-import { CONTENT_URL_PREFIX } from '@shared/content-url';
+import { isSafeUrl } from './url-safety';
+import { DEFAULT_RENDER_CONTEXT, DOC_RENDER_CONTEXT, InternalLink, ResolvedLink } from './resolvers';
 
 const SAFE_ICON_RE = /^[a-z0-9-]+$/;
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
@@ -23,7 +24,7 @@ const FONT_FAMILY_MAP: Record<string, string> = {
 @Component({
   selector: 'dl-node',
   standalone: true,
-  imports: [NgStyle, NgClass, NgTemplateOutlet, RouterLink],
+  imports: [NgStyle, NgClass, NgTemplateOutlet],
   templateUrl: './dl-node.component.html',
   styleUrl: './dl-node.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -33,7 +34,7 @@ export class DlNodeComponent implements OnChanges {
   private readonly katexService = inject(KatexService);
   private readonly mermaidService = inject(MermaidService);
   private readonly cdr = inject(ChangeDetectorRef);
-  private readonly route = inject(ActivatedRoute);
+  private readonly context = inject(DOC_RENDER_CONTEXT, { optional: true }) ?? DEFAULT_RENDER_CONTEXT;
 
   private static readonly LANG_DISPLAY: Record<string, string> = {
     ts: 'TypeScript', typescript: 'TypeScript',
@@ -55,9 +56,29 @@ export class DlNodeComponent implements OnChanges {
   /** The canonical node used for rendering, produced by normalize(). */
   canonical!: DlNode;
 
+  /** `canonical` as a signal, so links and images follow the context's docPath and resolvers. */
+  private readonly current = signal<DlNode>({});
+
+  /** The node's link after `isSafeUrl` and the host's resolver; null renders plain content. */
+  readonly resolvedLink = computed<ResolvedLink | null>(() => {
+    const raw = this.current().link;
+    if (!raw || !isSafeUrl(raw)) return null;
+    const link = this.context.linkResolver()(raw.trim(), this.context.docPath());
+    return link && isSafeUrl(link.href) ? link : null;
+  });
+
+  /** The node's image source after `isSafeUrl` and the host's resolver; null drops the image. */
+  readonly resolvedSrc = computed<string | null>(() => {
+    const raw = this.current().src;
+    if (!raw || !isSafeUrl(raw)) return null;
+    const src = this.context.assetResolver()(raw.trim(), this.context.docPath());
+    return src && isSafeUrl(src) ? src : null;
+  });
+
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['node']) {
       this.canonical = normalize(this.node as DlExtendedValue);
+      this.current.set(this.canonical);
       if (this.isMermaid) {
         this.mermaidSvg = null;
         this.mermaidService.render(this.codeText).then(svg => {
@@ -74,65 +95,12 @@ export class DlNodeComponent implements OnChanges {
     return this.canonical.type === 'pre' && this.canonical.language === 'mermaid';
   }
 
-  get safeLink(): string | null {
-    return this.canonical.link && isSafeUrl(this.canonical.link)
-      ? this.canonical.link.trim()
-      : null;
-  }
-
-  get isExternalLink(): boolean {
-    return !!this.safeLink && HAS_SCHEME_RE.test(this.safeLink);
-  }
-
+  /** The fragment of the link as written, for the smooth scroll and the print twin. */
   get linkFragment(): string | undefined {
-    if (!this.safeLink) return undefined;
-    const i = this.safeLink.indexOf('#');
-    return i >= 0 ? this.safeLink.slice(i + 1) || undefined : undefined;
-  }
-
-  get linkPath(): string[] | null {
-    if (!this.safeLink || this.isExternalLink) return null;
-    if (this.safeLink.startsWith('#')) return [];
-
-    const i = this.safeLink.indexOf('#');
-    const rawPath = i >= 0 ? this.safeLink.slice(0, i) : this.safeLink;
-
-    const resolved = this.resolveRelativeToDoc(rawPath);
-    const dotIdx = resolved.lastIndexOf('.');
-    const slashIdx = resolved.lastIndexOf('/');
-    const finalPath = dotIdx > slashIdx ? resolved.slice(0, dotIdx) : resolved;
-    return finalPath ? ['/' + finalPath] : ['/'];
-  }
-
-  private resolveRelativeToDoc(rawPath: string): string {
-    const dirSegments = this.route.snapshot.url.map(s => s.path).slice(0, -1);
-    return resolveRelative(dirSegments, rawPath) ?? '';
-  }
-
-  get linkQueryParams(): Record<string, string> | null {
-    if (!this.safeLink || this.isExternalLink || this.safeLink.startsWith('#')) return null;
-    const i = this.safeLink.indexOf('#');
-    const rawPath = i >= 0 ? this.safeLink.slice(0, i) : this.safeLink;
-    const dotIdx = rawPath.lastIndexOf('.');
-    const slashIdx = rawPath.lastIndexOf('/');
-    if (dotIdx > slashIdx) {
-      const ext = rawPath.slice(dotIdx + 1).toLowerCase();
-      if (ext !== 'md') return { extension: ext };
-    }
-    return null;
-  }
-
-  get safeSrc(): string | null {
-    const raw = this.canonical.src;
-    if (!raw || !isSafeUrl(raw)) return null;
-    const trimmed = raw.trim();
-
-    if (HAS_SCHEME_RE.test(trimmed) || trimmed.startsWith('/')) {
-      return trimmed;
-    }
-
-    const resolved = this.resolveRelativeToDoc(trimmed);
-    return resolved ? `/${CONTENT_URL_PREFIX}/${resolved}` : null;
+    if (!this.resolvedLink()) return undefined;
+    const link = this.canonical.link!.trim();
+    const i = link.indexOf('#');
+    return i >= 0 ? link.slice(i + 1) || undefined : undefined;
   }
 
   get safeIcon(): string | null {
@@ -223,14 +191,18 @@ export class DlNodeComponent implements OnChanges {
     return this.katexService.render(this.canonical.text, this.canonical.displayMode ?? false);
   }
 
-  onFragmentClick(event: MouseEvent): void {
+  /** Plain left clicks are routed by the host; modified clicks stay the browser's. */
+  onInternalClick(event: MouseEvent, link: InternalLink): void {
     if (event.button !== 0 || event.metaKey || event.ctrlKey ||
         event.shiftKey || event.altKey) {
       return;
     }
+    event.preventDefault();
     const fragment = this.linkFragment;
-    if (!fragment) return;
-    document.getElementById(fragment)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (fragment) {
+      document.getElementById(fragment)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    this.context.navigate.emit(link);
   }
 
   async copyCode(): Promise<void> {

@@ -15,7 +15,8 @@ import { simplify, toDocLang } from '../../../shared/doclang/md-to-doclang';
  * Manages the lifecycle of DlNodeComponent instances mounted inside
  * CodeMirror block widgets. The service is scoped to EditorComponent (not
  * providedIn root) so the hierarchical `Injector` it captures carries the
- * routed ActivatedRoute used by DlNodeComponent for relative-URL resolution.
+ * editor's Grove render context, which DlNodeComponent reads to resolve
+ * relative links and images.
  */
 
 interface MountState {

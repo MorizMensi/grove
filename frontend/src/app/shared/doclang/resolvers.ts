@@ -1,0 +1,62 @@
+import { InjectionToken } from '@angular/core';
+import { HAS_SCHEME_RE } from './url-safety';
+
+/** A link the host routes itself: `href` goes on the anchor, `route` comes back in `navigate`. */
+export interface InternalLink {
+  readonly kind: 'internal';
+  readonly href: string;
+  readonly route: string;
+}
+
+/** A link the browser opens in a new tab. */
+export interface ExternalLink {
+  readonly kind: 'external';
+  readonly href: string;
+}
+
+export type ResolvedLink = InternalLink | ExternalLink;
+
+/**
+ * Maps a link as written in the document to where it goes. Receives the
+ * trimmed href only after it passed `isSafeUrl`; `null` renders the link's
+ * text without an anchor.
+ */
+export type LinkResolver = (href: string, docPath: string) => ResolvedLink | null;
+
+/**
+ * Maps an image source as written in the document to the URL to load.
+ * Receives the trimmed src only after it passed `isSafeUrl`; `null` drops
+ * the image.
+ */
+export type AssetResolver = (src: string, docPath: string) => string | null;
+
+/**
+ * What every `dl-node` in a tree reads to resolve links and images.
+ * `DocRendererComponent` provides itself; a host that mounts `DlNodeComponent`
+ * directly provides its own.
+ */
+export interface DocRenderContext {
+  readonly docPath: () => string;
+  readonly linkResolver: () => LinkResolver;
+  readonly assetResolver: () => AssetResolver;
+  readonly navigate: { emit(link: InternalLink): void };
+}
+
+export const DOC_RENDER_CONTEXT = new InjectionToken<DocRenderContext>('DOC_RENDER_CONTEXT');
+
+/** Without a host resolver only absolute http(s)/mailto links and bare fragments survive. */
+export const defaultLinkResolver: LinkResolver = href => {
+  if (HAS_SCHEME_RE.test(href)) return { kind: 'external', href };
+  if (href.startsWith('#')) return { kind: 'internal', href, route: href };
+  return null;
+};
+
+/** Without a host resolver no image loads: where assets live is the host's decision. */
+export const defaultAssetResolver: AssetResolver = () => null;
+
+export const DEFAULT_RENDER_CONTEXT: DocRenderContext = {
+  docPath: () => '',
+  linkResolver: () => defaultLinkResolver,
+  assetResolver: () => defaultAssetResolver,
+  navigate: { emit: () => undefined },
+};

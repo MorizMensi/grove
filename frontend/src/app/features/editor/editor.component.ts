@@ -19,6 +19,7 @@ import { hybridMarkdown } from './extensions/hybrid-markdown';
 import { blockWidgets } from './extensions/block-widgets';
 import { scrollPastEnd } from './extensions/scroll-past-end';
 import { BlockRenderService } from './services/block-render.service';
+import { provideGroveRenderContext } from '../../shared/doclang/grove-render-context';
 
 /**
  * Grove's CodeMirror 6 host. Adds Typora-style inline reveal decorations
@@ -32,7 +33,7 @@ import { BlockRenderService } from './services/block-render.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: '<div class="cm-host" #host></div>',
   styleUrl: './editor.component.scss',
-  providers: [BlockRenderService],
+  providers: [BlockRenderService, provideGroveRenderContext()],
 })
 export class EditorComponent implements AfterViewInit, OnDestroy {
   private readonly blockRender = inject(BlockRenderService);

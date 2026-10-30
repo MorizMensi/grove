@@ -9,7 +9,8 @@
  */
 
 import { DlNode } from './dl-node.model';
-import { isSafeUrl } from '../../core/utils/url-safety';
+import { isSafeUrl } from './url-safety';
+import { assignHeadingIds } from './slug';
 
 // ─── Mdast types (inline — no @types dependency) ────────────
 
@@ -61,6 +62,16 @@ export async function toDocLang(markdown: string): Promise<DlNode> {
     .parse(markdown) as MdastRoot;
 
   return convertMdast(tree);
+}
+
+/**
+ * The full pipeline `DocRendererComponent` renders: parse, simplify, then
+ * give headings their slug ids. Framework-free.
+ */
+export async function markdownToDocLang(markdown: string): Promise<DlNode> {
+  const node = simplify(await toDocLang(markdown));
+  assignHeadingIds(node);
+  return node;
 }
 
 // ─── Node dispatch ───────────────────────────────────────────

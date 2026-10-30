@@ -1,1 +1,6 @@
-@if (dlNode) { <dl-node [node]="dlNode"/> }
+<grovemd-renderer
+  [markdown]="markdown"
+  [docPath]="grove.docPath()"
+  [linkResolver]="grove.linkResolver()"
+  [assetResolver]="grove.assetResolver()"
+  (navigate)="grove.navigate.emit($event)"/>

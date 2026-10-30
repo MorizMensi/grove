@@ -1,0 +1,177 @@
+/* ════════════════════════════════════════════════════════════════
+   grovemd-renderer — default values for every CSS variable the
+   renderer's component styles read. Values are Grove's default
+   palette (emerald on stone). Every rule sits inside :where(), so
+   its specificity is zero: any value the host defines wins,
+   whatever the stylesheet order. Dark values apply under
+   html[data-mode="dark"], the same switch the Mermaid inversion
+   follows. Grove itself does not load this file; its themes
+   define the variables.
+   ════════════════════════════════════════════════════════════════ */
+
+:where(:root) {
+  /* Surfaces */
+  --color-bg-inset: #f5f5f4;
+  --color-bg-hover: rgba(0, 0, 0, 0.04);
+  --color-bg-blockquote: transparent;
+  --color-bg-code-block: #f5f5f4;
+  --color-bg-code-inline: #ecfdf5;
+  --color-bg-table-header: #fafaf9;
+  --color-bg-table-stripe: #fafaf9;
+
+  /* Text */
+  --color-text-primary: #1c1917;
+  --color-text-secondary: #57534e;
+  --color-text-muted: #78716c;
+  --color-text-heading: #292524;
+  --color-text-link: #047857;
+  --color-text-link-hover: #064e3b;
+  --color-link-underline: rgba(4, 120, 87, 0.4);
+  --color-text-code: #292524;
+  --color-text-code-inline: #065f46;
+  --color-success-icon: #059669;
+
+  /* Borders */
+  --color-border-default: #e7e5e4;
+  --color-border-strong: #d6d3d1;
+  --color-border-muted: #f5f5f4;
+  --color-border-focus: #10b981;
+  --color-border-code-inline: #a7f3d0;
+
+  /* Syntax highlighting */
+  --hljs-keyword: #7c3aed;
+  --hljs-literal: #7c3aed;
+  --hljs-title: #047857;
+  --hljs-title-class: #047857;
+  --hljs-title-function: #047857;
+  --hljs-section: #047857;
+  --hljs-string: #b45309;
+  --hljs-variable: #b45309;
+  --hljs-template-variable: #b45309;
+  --hljs-number: #0891b2;
+  --hljs-built-in: #0891b2;
+  --hljs-attr: #0891b2;
+  --hljs-symbol: #0891b2;
+  --hljs-regexp: #db2777;
+  --hljs-link: #db2777;
+  --hljs-type: #c2410c;
+  --hljs-name: #0d9488;
+  --hljs-selector-tag: #0d9488;
+  --hljs-selector-id: #0d9488;
+  --hljs-selector-class: #0d9488;
+  --hljs-selector-attr: #0d9488;
+  --hljs-selector-pseudo: #0d9488;
+  --hljs-bullet: #0d9488;
+  --hljs-comment: #78716c;
+  --hljs-doctag: #78716c;
+  --hljs-punctuation: #78716c;
+  --hljs-operator: #78716c;
+  --hljs-meta: #78716c;
+  --hljs-subst: #44403c;
+  --hljs-formula: #44403c;
+  --hljs-emphasis: inherit;
+  --hljs-strong: inherit;
+  --hljs-addition: #065f46;
+  --hljs-addition-bg: #ecfdf5;
+  --hljs-deletion: #991b1b;
+  --hljs-deletion-bg: #fef2f2;
+
+  /* Type */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans',
+    Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas,
+    'Liberation Mono', monospace;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-xl: 1.25rem;
+  --font-size-2xl: 1.5rem;
+  --font-size-3xl: 1.875rem;
+  --font-size-4xl: 2.25rem;
+  --font-weight-semibold: 600;
+  --line-height-tight: 1.25;
+  --line-height-normal: 1.6;
+
+  /* Space, shape, motion */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-full: 9999px;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --duration-fast: 100ms;
+  --duration-normal: 150ms;
+  --easing-default: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+:where(html[data-mode="dark"]) {
+  --color-bg-inset: #0c0a09;
+  --color-bg-hover: rgba(255, 255, 255, 0.05);
+  --color-bg-blockquote: rgba(52, 211, 153, 0.08);
+  --color-bg-code-block: #292524;
+  --color-bg-code-inline: #44403c;
+  --color-bg-table-header: #44403c;
+  --color-bg-table-stripe: rgba(255, 255, 255, 0.03);
+
+  --color-text-primary: #e7e5e4;
+  --color-text-secondary: #a8a29e;
+  --color-text-muted: #78716c;
+  --color-text-heading: #f5f5f4;
+  --color-text-link: #34d399;
+  --color-text-link-hover: #6ee7b7;
+  --color-link-underline: rgba(52, 211, 153, 0.4);
+  --color-text-code: #e7e5e4;
+  --color-text-code-inline: #6ee7b7;
+  --color-success-icon: #34d399;
+
+  --color-border-default: #44403c;
+  --color-border-strong: #57534e;
+  --color-border-muted: #292524;
+  --color-border-focus: #34d399;
+  --color-border-code-inline: rgba(52, 211, 153, 0.3);
+
+  --hljs-keyword: #a78bfa;
+  --hljs-literal: #a78bfa;
+  --hljs-title: #34d399;
+  --hljs-title-class: #34d399;
+  --hljs-title-function: #34d399;
+  --hljs-section: #34d399;
+  --hljs-string: #fbbf24;
+  --hljs-variable: #fbbf24;
+  --hljs-template-variable: #fbbf24;
+  --hljs-number: #22d3ee;
+  --hljs-built-in: #22d3ee;
+  --hljs-attr: #22d3ee;
+  --hljs-symbol: #22d3ee;
+  --hljs-regexp: #f472b6;
+  --hljs-link: #f472b6;
+  --hljs-type: #fb923c;
+  --hljs-name: #2dd4bf;
+  --hljs-selector-tag: #2dd4bf;
+  --hljs-selector-id: #2dd4bf;
+  --hljs-selector-class: #2dd4bf;
+  --hljs-selector-attr: #2dd4bf;
+  --hljs-selector-pseudo: #2dd4bf;
+  --hljs-bullet: #2dd4bf;
+  --hljs-comment: #78716c;
+  --hljs-doctag: #a8a29e;
+  --hljs-punctuation: #a8a29e;
+  --hljs-operator: #a8a29e;
+  --hljs-meta: #a8a29e;
+  --hljs-subst: #d6d3d1;
+  --hljs-formula: #d6d3d1;
+  --hljs-addition: #6ee7b7;
+  --hljs-addition-bg: rgba(5, 150, 105, 0.15);
+  --hljs-deletion: #fca5a5;
+  --hljs-deletion-bg: rgba(220, 38, 38, 0.15);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+}

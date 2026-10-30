@@ -14,25 +14,25 @@
 </ng-template>
 
 <ng-template #withLink>
-  @if (safeLink && isExternalLink) {
-    <a [href]="safeLink" target="_blank" rel="noopener noreferrer">
-      <ng-container [ngTemplateOutlet]="textAndChildren"/>
-    </a>
-  } @else if (safeLink) {
-    <a [routerLink]="linkPath"
-       [fragment]="linkFragment"
-       [queryParams]="linkQueryParams"
-       class="dl-link-screen"
-       (click)="onFragmentClick($event)">
-      <ng-container [ngTemplateOutlet]="textAndChildren"/>
-    </a>
-    @if (linkFragment) {
-      <a [attr.href]="'#' + linkFragment"
-         class="dl-link-print"
-         aria-hidden="true"
-         tabindex="-1">
+  @if (resolvedLink(); as link) {
+    @if (link.kind === 'external') {
+      <a [href]="link.href" target="_blank" rel="noopener noreferrer">
         <ng-container [ngTemplateOutlet]="textAndChildren"/>
       </a>
+    } @else {
+      <a [href]="link.href"
+         class="dl-link-screen"
+         (click)="onInternalClick($event, link)">
+        <ng-container [ngTemplateOutlet]="textAndChildren"/>
+      </a>
+      @if (linkFragment) {
+        <a [attr.href]="'#' + linkFragment"
+           class="dl-link-print"
+           aria-hidden="true"
+           tabindex="-1">
+          <ng-container [ngTemplateOutlet]="textAndChildren"/>
+        </a>
+      }
     }
   } @else {
     <ng-container [ngTemplateOutlet]="textAndChildren"/>
@@ -59,8 +59,8 @@
     }
 
     @case ('img') {
-      @if (safeSrc) {
-        <img [src]="safeSrc"
+      @if (resolvedSrc(); as src) {
+        <img [src]="src"
              [alt]="canonical.alt ?? ''"
              [attr.width]="canonical.width ?? null"
              [attr.height]="canonical.height ?? null"/>

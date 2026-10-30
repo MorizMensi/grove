@@ -1,6 +1,7 @@
 /* ════════════════════════════════════════════════════════════════
    DlNode Component Styles
-   Uses semantic tokens defined in styles.scss. Split into partials
+   Reads CSS variables the host defines (Grove: styles.scss and its
+   themes); renderer.css holds a default for each. Split into partials
    under ./dl-node/ — this file is only the entry point referenced
    from the component's `styleUrl`.
    ════════════════════════════════════════════════════════════════ */
