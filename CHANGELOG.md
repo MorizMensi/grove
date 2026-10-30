@@ -9,6 +9,18 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- Mermaid diagrams can no longer carry links, forms or images, or
+  make requests. Strict mode still let `<a>`, `<form>`, `<input>`
+  and `<img>` through labels and `click` directives, so a document
+  could show a password form, link anywhere, or load a same-origin
+  URL with the viewer's cookies. Each SVG now goes through a second
+  sanitiser that removes them and every `url()` in its CSS, labels
+  are plain SVG text, and a diagram's `init` directive can no longer
+  turn HTML labels, theme CSS or fonts back on. Markup in a diagram
+  label now shows as text, and C4 person icons no longer render.
+
 ### Removed
 
 - Dropped the `csrfOrigin` (Origin === Host) gate from every route on

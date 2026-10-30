@@ -194,11 +194,18 @@ editing the defaults.
 - **Hooks:** `.dl-link-screen` (internal links), `.dl-link-print`
   (hidden on screen, shown in print), `.cm-dl-widget` on a
   `<dl-node>` host gives it a block box (Grove's editor needs this).
-- **CSP:** KaTeX and Mermaid write inline `style` attributes and
-  Mermaid's SVG carries a `<style>` element, so the host's CSP needs
-  `style-src 'unsafe-inline'`. No document can run script. Whether
-  Mermaid's own code runs under a strict `script-src 'self'` is
-  untested here.
+- **CSP:** the renderer's guarantees hold without one, but a host
+  rendering untrusted documents should send at least:
+
+  ```
+  form-action 'none'; img-src 'self'; font-src 'self'; base-uri 'none';
+  style-src 'self' 'unsafe-inline'
+  ```
+
+  `style-src 'unsafe-inline'` is for KaTeX and Mermaid, which write
+  inline `style` attributes and a `<style>` element in each SVG. No
+  document can run script. Whether Mermaid's own code runs under a
+  strict `script-src 'self'` is untested here.
 
 The variables, with `renderer.css`'s values (Grove's default palette,
 emerald on stone):
@@ -315,8 +322,20 @@ the most permissive a host can write):
 - **KaTeX** runs with `trust: false`: `\href`, `\url`, `\htmlClass`,
   `\htmlStyle` and `\htmlData` produce no links, classes, styles or
   data attributes. Parse errors render inline (`throwOnError: false`).
-- **Mermaid** runs with `securityLevel: 'strict'`: labels are
-  sanitized by Mermaid's DOMPurify and `click` directives are inert.
+- **Mermaid** runs with `securityLevel: 'strict'` and HTML labels off
+  (labels are SVG text, so markup in a label shows as text), and a
+  diagram's `%%{init}%%` directive cannot change `securityLevel`,
+  `htmlLabels`, `flowchart`, `themeCSS`, `fontFamily`,
+  `altFontFamily` or `themeVariables`. Strict mode alone still lets
+  links, forms and images through, so every SVG then goes through a
+  second DOMPurify pass of the renderer's own (separate from the
+  instance Mermaid configures): no `a`, `form`, `input`, `button`,
+  `textarea`, `select`, `img`, `image`, `iframe`, `object`, `embed`,
+  `use` or `foreignObject`; no `href`, `xlink:href`, `action`,
+  `formaction` or `src`; and no `url()`, `image-set()` or `@import`
+  in any `style` attribute or `<style>` element. So `click` directives
+  produce no link, and a diagram makes no request. C4's built-in
+  person icons are images and do not render.
 - **Code** is text: highlight.js escapes it, unknown languages are
   interpolated, never parsed as HTML.
 - **DocLang fed to `DlNodeComponent` directly** gets the same render

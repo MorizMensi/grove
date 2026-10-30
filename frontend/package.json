@@ -20,6 +20,7 @@
     "@codemirror/state": "^6.6.0",
     "@codemirror/view": "^6.41.1",
     "@lezer/markdown": "^1.6.3",
+    "dompurify": "^3.4.17",
     "highlight.js": "^11.11.1",
     "katex": "^0.16.38",
     "mermaid": "^11.13.0",

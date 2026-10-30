@@ -112,6 +112,83 @@ describe('renderer security, with pass-through resolvers', () => {
   });
 });
 
+const PROBE = '__grovemd_probe__';
+
+function probedRequests(): string[] {
+  return performance.getEntriesByType('resource').map(e => e.name).filter(n => n.includes(PROBE));
+}
+
+/** Every attribute value; label text may show a payload as text, attributes must not carry it. */
+function attributeValues(root: Element): string[] {
+  return Array.from(root.querySelectorAll('*')).flatMap(el => Array.from(el.attributes).map(a => a.value));
+}
+
+function styleText(root: Element): string {
+  const attrs = Array.from(root.querySelectorAll('[style]')).map(el => el.getAttribute('style') ?? '');
+  const sheets = Array.from(root.querySelectorAll('style')).map(el => el.textContent ?? '');
+  return [...attrs, ...sheets].join('\n');
+}
+
+describe('Mermaid output, with pass-through resolvers', () => {
+  const ext = `http://127.0.0.1:9/${PROBE}`;
+  const flowchart = [
+    '```mermaid',
+    'graph TD',
+    `  A["<form action='${ext}/steal'><input type='password' name='p'><button>Sign in</button></form>"] --> B`,
+    `  B["<img src='/api/v1/${PROBE}/same.png'><img src='${ext}/pixel.png'>"] --> C`,
+    `  C["<a href='${ext}/label'>label link</a>"] --> D`,
+    `  click B "${ext}/click"`,
+    `  click C "//127.0.0.1:9/${PROBE}/proto"`,
+    `  click D "/api/v1/${PROBE}/click"`,
+    '```',
+  ].join('\n');
+  const directives = [
+    '```mermaid',
+    `%%{init: {"fontFamily": "x; background: url(${ext}/font.png)", "themeCSS": ".node rect { fill: url(${ext}/theme.png) }", "htmlLabels": true, "flowchart": {"htmlLabels": true}}}%%`,
+    'graph TD',
+    `  E["<img src='${ext}/directive.png'>"] --> F`,
+    '```',
+  ].join('\n');
+  const c4 = [
+    '```mermaid',
+    'C4Context',
+    `  Person(p, "Person", "desc", $link="${ext}/c4")`,
+    `  System(s, "System", "<img src='${ext}/c4img.png'>")`,
+    '  Rel(p, s, "uses")',
+    '```',
+  ].join('\n');
+
+  async function renderDiagrams(md: string, count: number): Promise<HTMLElement> {
+    const root = await render(md, '.mermaid-diagram svg');
+    const deadline = Date.now() + 8000;
+    while (root.querySelectorAll('.mermaid-diagram svg').length < count) {
+      if (Date.now() > deadline) throw new Error('diagrams did not render');
+      fixture.detectChanges();
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    await new Promise(resolve => setTimeout(resolve, 200));
+    return root;
+  }
+
+  for (const [name, md] of [['a flowchart', flowchart], ['init directives', directives], ['a C4 diagram', c4]]) {
+    it(`leaves no form, image or link in ${name}`, async () => {
+      const root = await renderDiagrams(md, 1);
+      const diagrams = root.querySelector('.mermaid-diagram')!;
+      expect(diagrams.querySelector('form, input, button, textarea, select, img, image, a, foreignObject, iframe, object, embed, use'))
+        .toBeNull();
+      expect(diagrams.querySelector('[href], [xlink\\:href], [action], [formaction], [src]')).toBeNull();
+      expect(styleText(diagrams)).not.toMatch(/url\s*\(/i);
+      expect(attributeValues(diagrams).filter(v => v.includes(PROBE))).toEqual([]);
+      expect(styleText(diagrams)).not.toContain(PROBE);
+    });
+  }
+
+  it('lets no request leave while rendering', async () => {
+    await renderDiagrams([flowchart, directives, c4].join('\n\n'), 3);
+    expect(probedRequests()).toEqual([]);
+  });
+});
+
 describe('DlNodeComponent on DocLang it did not convert', () => {
   let nodeFixture: ComponentFixture<DlNodeComponent>;
 
