@@ -19,6 +19,11 @@ function checkDoclang() {
   return import(pathToFileURL(file).href);
 }
 
+// Peers cover the Angular majors the package has been checked with; widen per major after checking it.
+for (const peer of ['@angular/common', '@angular/core', '@angular/platform-browser']) {
+  assert.equal(pkg.peerDependencies?.[peer], '>=19.2.0 <23', `${peer} peer range`);
+}
+
 const doclang = await checkDoclang();
 const doc = await doclang.markdownToDocLang('# Title\n\nSee [x](javascript:alert(1)).');
 assert.equal(doc.children[0].type, 'h');
