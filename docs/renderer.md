@@ -184,7 +184,7 @@ in `frontend/src/app/shared/doclang/grove-render-context.ts`.
 | `HAS_SCHEME_RE` (`/doclang`) | Whether a URL names a scheme, for resolvers. |
 | `resolveRelative(dirSegments, path)` | `.`/`..` normalization that returns `null` instead of climbing above the root. |
 | `defaultLinkResolver`, `defaultAssetResolver` | The fail-closed defaults, to fall back on from a host resolver. |
-| `provideDocRenderContext(context)` | A provider for hosts that mount `DlNodeComponent` themselves: give the members you have (`docPath`, `linkResolver`, `assetResolver` as functions, `navigate.emit`, `claimDiagram`), or a factory returning them that runs in an injection context; the defaults fill in the rest, so a member added later never breaks the host. |
+| `provideDocRenderContext(context)` | A provider for hosts that mount `DlNodeComponent` themselves: give the members you have (`docPath`, `linkResolver`, `assetResolver` as functions, `navigate.emit`, `claimDiagram`), or a factory returning them that runs in an injection context; the defaults fill in any member left out or given as `undefined`, so a member added later never breaks the host. |
 | `DocRenderContext` (type) | The context's shape. Implement it through `provideDocRenderContext`, not by hand. |
 
 ## What renders
@@ -206,11 +206,17 @@ Limits on what one document can make the page do:
   dropped: it is flattened into the 32nd level as plain paragraphs
   (its text kept, its formatting, links and images not), because
   every recursive step after the parser grows with the nesting, and
-  3 KB of `>` used to overflow the stack. DocLang handed straight to
+  3 KB of `>` used to overflow the stack. The cap applies after
+  parsing: the parser itself sees the whole depth, and remark-gfm
+  overflows on 3000 nested `- ` or 10000 `>`, so a parse that throws
+  `RangeError` is retried once without GFM (no tables, strikethrough,
+  task lists or bare-URL links for that document); if that throws
+  too, the error state shows. DocLang handed straight to
   `DlNodeComponent` is capped the same way.
 - **Diagrams** render one after another, yielding to the page between
   them, and at most 20 per document; the rest stay as code with a
-  note.
+  note. A diagram the URL filter refuses (see [Security](#security))
+  stays code with its own note and counts against none of the 20.
 - **Highlighting** stops at 64 KB: a larger code block shows plain.
 - **Math** sizes are capped at 10em (`\rule`, `\kern`, `\raisebox`),
   macro expansion at 1000 steps, and inline math is clipped to the
@@ -263,13 +269,20 @@ redefines its tokens on `html`, still reaches every document.
   state), `.diagram-note` (a diagram past the limit), and
   `.cm-dl-widget` on a `<dl-node>` host, which gives it a block box
   (Grove's editor needs this).
-- **CSP:** the renderer's guarantees hold without one, but a host
-  rendering untrusted documents should send at least:
+- **CSP:** the renderer's guarantees hold without one, but they
+  stop at the browser's request for what Mermaid lays out (see
+  [Security](#security)), so a host rendering untrusted documents
+  should send at least:
 
   ```
   form-action 'none'; img-src 'self'; font-src 'self'; base-uri 'none';
   style-src 'self' 'unsafe-inline'
   ```
+
+  and narrow `img-src` and `font-src` from `'self'` to the paths its
+  resolvers produce (controlplane: its docs API), so that a request a
+  diagram slips past the filter cannot reach any other same-origin
+  endpoint with the viewer's cookies.
 
   `style-src 'unsafe-inline'` is for KaTeX and Mermaid, which write
   inline `style` attributes and a `<style>` element in each SVG. No
@@ -402,15 +415,37 @@ the most permissive a host can write):
   (labels are SVG text, so markup in a label shows as text), and a
   diagram's `%%{init}%%` directive cannot change `securityLevel`,
   `htmlLabels`, `flowchart`, `themeCSS`, `fontFamily`,
-  `altFontFamily` or `themeVariables`. Strict mode alone still lets
-  links, forms and images through, so every SVG then goes through a
-  second DOMPurify pass of the renderer's own (separate from the
-  instance Mermaid configures): no `a`, `form`, `input`, `button`,
-  `textarea`, `select`, `img`, `image`, `iframe`, `object`, `embed`,
-  `use` or `foreignObject`; no `href`, `xlink:href`, `action`,
-  `formaction` or `src`; and no `url()`, `image-set()` or `@import`
-  in any `style` attribute or `<style>` element. So `click` directives
-  produce no link, and a diagram makes no request. C4's built-in
+  `altFontFamily`, `themeVariables` or `arrowMarkerAbsolute`, at any
+  depth.
+
+  Mermaid lays a diagram out in the live page, so the browser fetches
+  what its CSS and image shapes name before any sanitiser sees the
+  SVG. A diagram therefore never reaches Mermaid, and stays code with
+  a note, when its text with backslashes removed matches
+  `url\s*\(`, `image-set`, `src\s*\(`, `@import` or `\bimg["']?\s*:`
+  (case-insensitive), or its raw text holds a CSS escape
+  (`\` and a hex digit). This filter (`REFUSED_DIAGRAM` in
+  `mermaid.service.ts`) is a **blocklist** of the routes known to
+  fetch, not a proof that no other one exists; it also refuses
+  harmless diagrams whose labels merely mention `url(` or `img:`.
+
+  Strict mode alone still lets links, forms and images through, so
+  every SVG then goes through a second DOMPurify pass of the
+  renderer's own (separate from the instance Mermaid configures): no
+  `a`, `form`, `input`, `button`, `textarea`, `select`, `img`,
+  `image`, `iframe`, `object`, `embed`, `use` or `foreignObject`; no
+  `href`, `xlink:href`, `action`, `formaction` or `src`; no attribute
+  of any name that holds a CSS escape or a `url(` other than
+  Mermaid's own same-document `url(#id)`; and no `style` attribute or
+  `<style>` text that opens `url(`, `image-set(`, `src(` or `@import`,
+  closed or not (the attribute is dropped, the element emptied).
+
+  What the package guarantees: `click` directives produce no link,
+  and the SVG it inserts names no URL but `url(#id)`. That no request
+  leaves while Mermaid lays a diagram out rests on the blocklist
+  above, so a host should also send the CSP under
+  [CSS contract](#css-contract), with `img-src` and
+  `font-src` limited to what its resolvers produce. C4's built-in
   person icons are images and do not render.
 - **Code** is text: highlight.js escapes it, unknown languages are
   interpolated, never parsed as HTML. A fence named after an

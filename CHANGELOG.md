@@ -20,6 +20,12 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
   are plain SVG text, and a diagram's `init` directive can no longer
   turn HTML labels, theme CSS or fonts back on. Markup in a diagram
   label now shows as text, and C4 person icons no longer render.
+  Because Mermaid lays a diagram out in the live page, CSS from
+  `classDef` and `style`, image shapes (`A@{ img: … }`) and colours
+  like `rect url(…)` could still make the browser fetch: a diagram
+  whose text names `url(`, `image-set`, `src(`, `@import`, an `img:`
+  key or a CSS escape now stays code with a note, and the second
+  sanitiser drops every attribute naming a URL other than `url(#id)`.
 - A formula can no longer reach outside the document column (text
   placed over the sidebar): TeX sizes are capped at 10em and macro
   expansion at 1000 steps, inline math is clipped to the column, and
@@ -36,6 +42,9 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
   at 32 levels, deeper content is flattened into plain paragraphs, and
   a document that still fails to render shows an error instead of the
   old one.
+- 3000 nested list items (`- - - …`) or 10000 `>` no longer fail to
+  render: when the GFM parser overflows the stack, the document is
+  parsed again without GFM.
 - About 120 nested blockquotes no longer crash the view: the same
   32-level cap applies to the tree the view renders.
 - A code block whose language is named `constructor`, `__proto__` or
