@@ -1,4 +1,5 @@
 import { Component, signal } from '@angular/core';
+import mermaid from 'mermaid';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DocRendererComponent } from './doc-renderer.component';
 import { DlNodeComponent } from 'grovemd-renderer/editor';
@@ -268,6 +269,47 @@ describe('code fences named after Object.prototype members', () => {
       expect(root.textContent).toContain('body of ' + name);
     });
   }
+});
+
+describe('documents that try to freeze the page', () => {
+  const diagram = (i: number) => '```mermaid\ngraph TD\n  A' + i + ' --> B' + i + '\n```';
+
+  it('draws at most 20 diagrams and leaves the rest as code with a note', async () => {
+    const md = Array.from({ length: 21 }, (_, i) => diagram(i)).join('\n\n');
+    const root = await render(md, r => r.querySelectorAll('.mermaid-diagram svg').length >= 20
+      && !!r.querySelector('.diagram-note'));
+    await new Promise(resolve => setTimeout(resolve, 300));
+    fixture.detectChanges();
+    expect(root.querySelectorAll('.mermaid-diagram svg').length).toBe(20);
+    const notes = root.querySelectorAll('.diagram-note');
+    expect(notes.length).toBe(1);
+    expect(notes[0].closest('.code-block-wrapper')?.textContent).toContain('A20 --> B20');
+  });
+
+  it('renders one diagram at a time', async () => {
+    const real = mermaid.render.bind(mermaid);
+    let inFlight = 0;
+    let most = 0;
+    spyOn(mermaid, 'render').and.callFake(async (...args: Parameters<typeof mermaid.render>) => {
+      most = Math.max(most, ++inFlight);
+      try {
+        return await real(...args);
+      } finally {
+        inFlight--;
+      }
+    });
+    await render([0, 1, 2, 3].map(diagram).join('\n\n'), r => r.querySelectorAll('.mermaid-diagram svg').length === 4);
+    expect(most).toBe(1);
+  });
+
+  it('does not highlight a code block above 64 KB', async () => {
+    const big = 'const a = 1;\n'.repeat(Math.ceil(65 * 1024 / 13));
+    const root = await render('```ts\nlet small = 2;\n```\n\n```ts\n' + big + '```', '.hljs-keyword');
+    const blocks = root.querySelectorAll('code.language-ts');
+    expect(blocks[0].querySelector('.hljs-keyword')).not.toBeNull();
+    expect(blocks[1].querySelector('.hljs-keyword')).toBeNull();
+    expect(blocks[1].textContent?.length).toBeGreaterThan(64 * 1024);
+  });
 });
 
 describe('DlNodeComponent on DocLang it did not convert', () => {

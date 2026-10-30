@@ -10,6 +10,9 @@ import {
   ɵdefaultAssetResolver as defaultAssetResolver, ɵdefaultLinkResolver as defaultLinkResolver,
 } from 'grovemd-renderer/editor';
 
+/** More diagrams than this in one document stay as code: each one blocks the page while Mermaid lays it out. */
+const MAX_DIAGRAMS = 20;
+
 /** A one-block document renders as that block, with no wrapper: the DOM Grove has always produced. */
 function rootNode(doc: DlDocument): DlNode {
   return doc.children.length === 1 ? doc.children[0] : doc;
@@ -64,7 +67,9 @@ export class DocRendererComponent {
     linkResolver: () => this.linkResolver(),
     assetResolver: () => this.assetResolver(),
     navigate: this.navigate,
+    claimDiagram: () => this.diagrams++ < MAX_DIAGRAMS,
   };
+  private diagrams = 0;
   private readonly convert = inject(DOC_CONVERTER);
   private readonly errorHandler = inject(ErrorHandler);
   private generation = 0;
@@ -84,6 +89,7 @@ export class DocRendererComponent {
       this.convert(md).then(
         doc => {
           if (generation !== this.generation) return;
+          this.diagrams = 0;
           this.shown.set({ node: rootNode(doc), docPath });
           this.failed.set(false);
         },

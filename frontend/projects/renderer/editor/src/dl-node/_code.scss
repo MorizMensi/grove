@@ -178,6 +178,11 @@ pre {
   letter-spacing: 0.05em;
 }
 
+.diagram-note {
+  font-size: var(--grovemd-font-size-xs);
+  color: var(--grovemd-color-text-muted);
+}
+
 .copy-btn {
   appearance: none;
   border: none;

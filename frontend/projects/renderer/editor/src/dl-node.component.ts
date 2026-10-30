@@ -21,6 +21,7 @@ interface FragmentLink {
 type RenderedLink = ResolvedLink | FragmentLink;
 
 const SAFE_ICON_RE = /^[a-z0-9-]+$/;
+const MAX_HIGHLIGHT = 64 * 1024;
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
 const FONT_FAMILY_MAP: Record<string, string> = {
@@ -58,6 +59,8 @@ export class DlNodeComponent implements OnChanges {
 
   copied = false;
   mermaidSvg: SafeHtml | null = null;
+  /** Past the document's diagram budget: shown as code with a note. */
+  diagramSkipped = false;
 
   /** Accepts canonical DlNode or any extended form (string, array, shorthand children). */
   @Input() node!: DlNode | DlExtendedValue;
@@ -94,7 +97,8 @@ export class DlNodeComponent implements OnChanges {
       this.current.set(this.canonical);
       this.loadMath();
       this.loadHighlighter();
-      if (this.isMermaid) {
+      this.diagramSkipped = this.isMermaid && !this.context.claimDiagram();
+      if (this.isMermaid && !this.diagramSkipped) {
         this.mermaidSvg = null;
         this.mermaidService.render(this.codeText).then(svg => {
           this.mermaidSvg = svg;
@@ -198,7 +202,8 @@ export class DlNodeComponent implements OnChanges {
     if (this.canonical.type !== 'pre' || !this.canonical.language) return null;
     if (this.canonical.children?.some(c => c.color)) return null;
     const code = this.codeText;
-    if (!code) return null;
+    // Past 64 KB the block shows plain: that bounds any grammar's worst case.
+    if (!code || code.length > MAX_HIGHLIGHT) return null;
     return this.hlService.highlight(code, this.canonical.language);
   }
 

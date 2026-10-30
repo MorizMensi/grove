@@ -43,6 +43,8 @@ export interface DocRenderContext {
   readonly linkResolver: () => LinkResolver;
   readonly assetResolver: () => AssetResolver;
   readonly navigate: { emit(link: InternalLink): void };
+  /** Asked once per Mermaid block, in document order; false leaves it as code. */
+  readonly claimDiagram: () => boolean;
 }
 
 export const DOC_RENDER_CONTEXT = new InjectionToken<DocRenderContext>('DOC_RENDER_CONTEXT');
@@ -62,6 +64,7 @@ export const DEFAULT_RENDER_CONTEXT: DocRenderContext = {
   linkResolver: () => defaultLinkResolver,
   assetResolver: () => defaultAssetResolver,
   navigate: { emit: () => undefined },
+  claimDiagram: () => true,
 };
 
 /**

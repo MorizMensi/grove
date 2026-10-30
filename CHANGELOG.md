@@ -41,6 +41,10 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 - A code block whose language is named `constructor`, `__proto__` or
   `toString` no longer stops the rest of the document rendering; it
   shows as plain code.
+- A document full of diagrams can no longer freeze the page: diagrams
+  render one at a time, at most 20 per document (the rest stay as
+  code with a note), and code blocks over 64 KB are shown without
+  highlighting.
 
 ### Removed
 

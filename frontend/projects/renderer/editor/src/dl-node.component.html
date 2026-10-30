@@ -133,6 +133,9 @@
         <div class="code-block-wrapper">
           <div class="code-block-header">
             <span class="language-label">Mermaid</span>
+            @if (diagramSkipped) {
+              <span class="diagram-note">Not drawn: this document has more than 20 diagrams.</span>
+            }
           </div>
           <pre [ngStyle]="inlineStyles"><code><ng-container [ngTemplateOutlet]="textAndChildren"/></code></pre>
         </div>

@@ -31,8 +31,19 @@ export class MermaidService {
   private readonly sanitizer = inject(DomSanitizer);
   private loading: Promise<{ mermaid: Mermaid; purifier: Purifier }> | null = null;
   private counter = 0;
+  private queue: Promise<unknown> = Promise.resolve();
 
-  async render(code: string): Promise<SafeHtml | null> {
+  /** Diagrams render one after another, yielding to the page between them. */
+  render(code: string): Promise<SafeHtml | null> {
+    const run = this.queue
+      .then(() => new Promise(resolve => setTimeout(resolve)))
+      .then(() => this.renderNow(code));
+    // A failed load must not stall every later diagram.
+    this.queue = run.catch(() => null);
+    return run;
+  }
+
+  private async renderNow(code: string): Promise<SafeHtml | null> {
     this.loading ??= load();
     const { mermaid, purifier } = await this.loading;
     const container = document.createElement('div');
