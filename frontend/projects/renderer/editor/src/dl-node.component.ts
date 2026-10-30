@@ -2,7 +2,7 @@ import {
   Component, Input, ChangeDetectionStrategy, ChangeDetectorRef, OnChanges, SimpleChanges,
   computed, inject, signal,
 } from '@angular/core';
-import { NgStyle, NgClass, NgTemplateOutlet } from '@angular/common';
+import { NgStyle, NgClass, NgTemplateOutlet, PlatformLocation } from '@angular/common';
 import { SafeHtml } from '@angular/platform-browser';
 import { DlNode } from 'grovemd-renderer/doclang';
 import { DlExtendedValue, normalize } from './dl-normalize';
@@ -10,7 +10,15 @@ import { HighlightService } from './highlight.service';
 import { KatexService } from './katex.service';
 import { MermaidService } from './mermaid.service';
 import { isSafeUrl } from 'grovemd-renderer/doclang';
-import { DEFAULT_RENDER_CONTEXT, DOC_RENDER_CONTEXT, InternalLink, ResolvedLink } from './resolvers';
+import { DEFAULT_RENDER_CONTEXT, DOC_RENDER_CONTEXT, ResolvedLink } from './resolvers';
+
+/** A bare `#fragment` is the renderer's own: it stays on the current document and never reaches the resolver. */
+interface FragmentLink {
+  readonly kind: 'fragment';
+  readonly href: string;
+}
+
+type RenderedLink = ResolvedLink | FragmentLink;
 
 const SAFE_ICON_RE = /^[a-z0-9-]+$/;
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
@@ -35,6 +43,7 @@ export class DlNodeComponent implements OnChanges {
   private readonly mermaidService = inject(MermaidService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly context = inject(DOC_RENDER_CONTEXT, { optional: true }) ?? DEFAULT_RENDER_CONTEXT;
+  private readonly location = inject(PlatformLocation);
 
   private static readonly LANG_DISPLAY: Record<string, string> = {
     ts: 'TypeScript', typescript: 'TypeScript',
@@ -60,10 +69,14 @@ export class DlNodeComponent implements OnChanges {
   private readonly current = signal<DlNode>({});
 
   /** The node's link after `isSafeUrl` and the host's resolver; null renders plain content. */
-  readonly resolvedLink = computed<ResolvedLink | null>(() => {
+  readonly resolvedLink = computed<RenderedLink | null>(() => {
     const raw = this.current().link;
     if (!raw || !isSafeUrl(raw)) return null;
-    const link = this.context.linkResolver()(raw.trim(), this.context.docPath());
+    const href = raw.trim();
+    // Read for a fragment too: a new document means a new location to point at.
+    const docPath = this.context.docPath();
+    if (href.startsWith('#')) return this.fragmentLink(href);
+    const link = this.context.linkResolver()(href, docPath);
     return link && isSafeUrl(link.href) ? link : null;
   });
 
@@ -191,18 +204,28 @@ export class DlNodeComponent implements OnChanges {
     return this.katexService.render(this.canonical.text, this.canonical.displayMode ?? false);
   }
 
-  /** Plain left clicks are routed by the host; modified clicks stay the browser's. */
-  onInternalClick(event: MouseEvent, link: InternalLink): void {
+  /**
+   * Plain left clicks: an internal link goes to the host, a bare fragment
+   * scrolls. Modified and middle clicks stay the browser's, which is why
+   * both carry a real href.
+   */
+  onLinkClick(event: MouseEvent, link: RenderedLink): void {
     if (event.button !== 0 || event.metaKey || event.ctrlKey ||
         event.shiftKey || event.altKey) {
       return;
     }
     event.preventDefault();
-    const fragment = this.linkFragment;
-    if (fragment) {
-      document.getElementById(fragment)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (link.kind === 'internal') {
+      this.context.navigate.emit(link);
+    } else if (link.kind === 'fragment' && this.linkFragment) {
+      document.getElementById(this.linkFragment)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-    this.context.navigate.emit(link);
+  }
+
+  /** The current path and query plus the fragment, so opening it in a new tab stays on this document. */
+  private fragmentLink(fragment: string): FragmentLink {
+    const here = this.location.pathname + this.location.search + fragment;
+    return { kind: 'fragment', href: isSafeUrl(here) ? here : fragment };
   }
 
   async copyCode(): Promise<void> {

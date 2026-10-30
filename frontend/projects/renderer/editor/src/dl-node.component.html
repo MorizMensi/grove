@@ -22,7 +22,7 @@
     } @else {
       <a [href]="link.href"
          class="dl-link-screen"
-         (click)="onInternalClick($event, link)">
+         (click)="onLinkClick($event, link)">
         <ng-container [ngTemplateOutlet]="textAndChildren"/>
       </a>
       @if (linkFragment) {

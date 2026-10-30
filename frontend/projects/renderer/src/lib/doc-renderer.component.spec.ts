@@ -1,4 +1,5 @@
 import { Component, ErrorHandler, signal } from '@angular/core';
+import { PlatformLocation } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DOC_CONVERTER, DocRendererComponent } from './doc-renderer.component';
 import { DlNode } from 'grovemd-renderer/doclang';
@@ -49,16 +50,18 @@ async function render(md: string, ready = 'dl-node'): Promise<HTMLElement> {
   }
 }
 
-function click(el: Element, init: MouseEventInit = {}): MouseEvent {
+/** Clicks, keeps the browser from following the link, and says whether the renderer prevented it first. */
+function click(el: Element, init: MouseEventInit = {}): boolean {
   const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init });
-  const guard = (e: Event) => e.preventDefault();
+  let preventedByRenderer = false;
+  const guard = (e: Event) => { preventedByRenderer = e.defaultPrevented; e.preventDefault(); };
   document.addEventListener('click', guard);
   try {
     el.dispatchEvent(event);
   } finally {
     document.removeEventListener('click', guard);
   }
-  return event;
+  return preventedByRenderer;
 }
 
 describe('DocRendererComponent', () => {
@@ -106,16 +109,16 @@ describe('DocRendererComponent', () => {
       const root = await render('[a](b.md)');
       const a = root.querySelector('a.dl-link-screen')!;
       expect(a.getAttribute('href')).toBe('/app/b.md');
-      const event = click(a);
+      const prevented = click(a);
       expect(host.navigated).toEqual([internal('b.md')]);
-      expect(event.defaultPrevented).toBeTrue();
+      expect(prevented).toBeTrue();
     });
 
     for (const modifier of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey'] as const) {
       it(`leaves a click with ${modifier} to the browser`, async () => {
         host.linkResolver.set(href => internal(href));
         const root = await render('[a](b.md)');
-        click(root.querySelector('a.dl-link-screen')!, { [modifier]: true });
+        expect(click(root.querySelector('a.dl-link-screen')!, { [modifier]: true })).toBeFalse();
         expect(host.navigated).toEqual([]);
       });
     }
@@ -146,6 +149,53 @@ describe('DocRendererComponent', () => {
       const root = await render('[a](https://example.com/)');
       expect(root.querySelector('a')).toBeNull();
       expect(root.textContent).toContain('a');
+    });
+
+    it('does not scroll for a link to another document with a fragment', async () => {
+      host.linkResolver.set(href => internal(href));
+      const scroll = spyOn(Element.prototype, 'scrollIntoView');
+      const root = await render('# Part\n\n[a](b.md#part)');
+      click(root.querySelector('a.dl-link-screen')!);
+      expect(host.navigated).toEqual([internal('b.md#part')]);
+      expect(scroll).not.toHaveBeenCalled();
+    });
+
+    describe('bare fragments', () => {
+      const here = () => {
+        const location = TestBed.inject(PlatformLocation);
+        return location.pathname + location.search;
+      };
+
+      it('never asks the resolver and links to the current location', async () => {
+        const resolver = jasmine.createSpy<LinkResolver>('linkResolver').and.returnValue(null);
+        host.linkResolver.set(resolver);
+        const root = await render('# Sec\n\n[s](#sec)');
+        expect(resolver).not.toHaveBeenCalled();
+        expect(root.querySelector('a.dl-link-screen')?.getAttribute('href')).toBe(here() + '#sec');
+      });
+
+      it('scrolls on a plain click and emits no navigate', async () => {
+        host.linkResolver.set(href => internal(href));
+        const scroll = spyOn(Element.prototype, 'scrollIntoView');
+        const root = await render('# Sec\n\n[s](#sec)');
+        expect(click(root.querySelector('a.dl-link-screen')!)).toBeTrue();
+        expect(scroll).toHaveBeenCalledTimes(1);
+        expect(scroll.calls.mostRecent().object).toBe(root.querySelector("#sec")!);
+        expect(host.navigated).toEqual([]);
+      });
+
+      it('leaves a modified click to the browser', async () => {
+        const scroll = spyOn(Element.prototype, 'scrollIntoView');
+        const root = await render('# Sec\n\n[s](#sec)');
+        expect(click(root.querySelector('a.dl-link-screen')!, { metaKey: true })).toBeFalse();
+        expect(scroll).not.toHaveBeenCalled();
+        expect(host.navigated).toEqual([]);
+      });
+
+      it('works without host resolvers', async () => {
+        const root = await render('[s](#sec)');
+        expect(root.querySelector('a.dl-link-screen')?.getAttribute('href')).toBe(here() + '#sec');
+      });
     });
 
     it('re-resolves when docPath changes', async () => {
@@ -200,10 +250,6 @@ describe('DocRendererComponent', () => {
       expect(root.textContent).toContain('rel');
     });
 
-    it('keeps a bare fragment as an in-document link', async () => {
-      const root = await render('[s](#sec)');
-      expect(root.querySelector('a.dl-link-screen')?.getAttribute('href')).toBe('#sec');
-    });
 
     it('loads no images', async () => {
       const root = await render('a ![p](https://example.com/p.png) ![q](q.png) b');

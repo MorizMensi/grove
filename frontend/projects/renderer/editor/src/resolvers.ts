@@ -1,7 +1,10 @@
 import { InjectionToken, Provider } from '@angular/core';
 import { HAS_SCHEME_RE } from 'grovemd-renderer/doclang';
 
-/** A link the host routes itself: `href` goes on the anchor, `route` comes back in `navigate`. */
+/**
+ * A link the host routes itself: `href` goes on the anchor, `route` comes
+ * back in `navigate`. Resolvers never see bare `#fragment` links.
+ */
 export interface InternalLink {
   readonly kind: 'internal';
   readonly href: string;
@@ -44,12 +47,12 @@ export interface DocRenderContext {
 
 export const DOC_RENDER_CONTEXT = new InjectionToken<DocRenderContext>('DOC_RENDER_CONTEXT');
 
-/** Without a host resolver only absolute http(s)/mailto links and bare fragments survive. */
-export const defaultLinkResolver: LinkResolver = href => {
-  if (HAS_SCHEME_RE.test(href)) return { kind: 'external', href };
-  if (href.startsWith('#')) return { kind: 'internal', href, route: href };
-  return null;
-};
+/**
+ * Without a host resolver only absolute http(s)/mailto links survive. (Bare
+ * `#fragment` links never reach a resolver: the renderer keeps them.)
+ */
+export const defaultLinkResolver: LinkResolver = href =>
+  HAS_SCHEME_RE.test(href) ? { kind: 'external', href } : null;
 
 /** Without a host resolver no image loads: where assets live is the host's decision. */
 export const defaultAssetResolver: AssetResolver = () => null;
