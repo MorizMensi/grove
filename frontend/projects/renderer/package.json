@@ -10,9 +10,9 @@
     "directory": "frontend/projects/renderer"
   },
   "peerDependencies": {
-    "@angular/common": ">=19.2.0",
-    "@angular/core": ">=19.2.0",
-    "@angular/platform-browser": ">=19.2.0"
+    "@angular/common": ">=19.2.0 <23",
+    "@angular/core": ">=19.2.0 <23",
+    "@angular/platform-browser": ">=19.2.0 <23"
   },
   "dependencies": {
     "dompurify": "^3.4.17",
