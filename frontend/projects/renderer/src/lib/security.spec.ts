@@ -41,14 +41,22 @@ const UNSAFE = [
 
 let fixture: ComponentFixture<HostComponent>;
 
-async function render(md: string, ready = 'dl-node'): Promise<HTMLElement> {
+type Ready = string | ((root: HTMLElement) => boolean);
+
+/** Every formula has been rendered (KaTeX loads on the first one). */
+const allMath: Ready = root => {
+  const math = Array.from(root.querySelectorAll('.math-inline, .math-block'));
+  return math.length > 0 && math.every(el => el.childElementCount > 0);
+};
+
+async function render(md: string, ready: Ready = 'dl-node'): Promise<HTMLElement> {
   fixture = TestBed.createComponent(HostComponent);
   fixture.componentInstance.markdown.set(md);
   const root = fixture.nativeElement as HTMLElement;
   const deadline = Date.now() + 8000;
   for (;;) {
     fixture.detectChanges();
-    if (root.querySelector(ready)) return root;
+    if (typeof ready === 'string' ? root.querySelector(ready) : ready(root)) return root;
     if (Date.now() > deadline) throw new Error('timed out waiting for render');
     await new Promise(resolve => setTimeout(resolve, 10));
   }
@@ -89,7 +97,7 @@ describe('renderer security, with pass-through resolvers', () => {
     const root = await render(
       '$\\href{javascript:alert(1)}{a}$ $\\url{https://example.com}$ '
       + '$\\htmlClass{x}{b}$ $\\htmlStyle{color:red}{c}$ $\\htmlData{foo=bar}{d}$',
-      '.math-inline',
+      allMath,
     );
     const math = root.querySelectorAll('.math-inline');
     expect(math.length).toBe(5);
@@ -214,7 +222,7 @@ describe('math that tries to leave the document', () => {
   const PAYLOAD = '$\\raisebox{20em}{X}\\kern{-60em}\\rule{200em}{1em}$ and text';
 
   it('caps TeX sizes at 10em', async () => {
-    const root = await render(PAYLOAD, '.math-inline');
+    const root = await render(PAYLOAD, allMath);
     const em = parseFloat(getComputedStyle(root.querySelector('.math-inline .katex')!).fontSize);
     const widest = Math.max(...Array.from(root.querySelectorAll<HTMLElement>('.math-inline .katex-html *'))
       .map(el => el.getBoundingClientRect().width));
@@ -222,12 +230,12 @@ describe('math that tries to leave the document', () => {
   });
 
   it('stops runaway macro expansion', async () => {
-    const root = await render('$\\def\\x{\\x\\x}\\x$', '.math-inline');
+    const root = await render('$\\def\\x{\\x\\x}\\x$', allMath);
     expect(root.querySelector('.math-inline .katex-error')).not.toBeNull();
   });
 
   it('keeps inline math inside the renderer box and paints nothing outside it', async () => {
-    const root = await render(PAYLOAD, '.math-inline');
+    const root = await render(PAYLOAD, allMath);
     const host = root.querySelector<HTMLElement>('grovemd-renderer')!;
     const box = host.getBoundingClientRect();
     const math = root.querySelector('.math-inline')!.getBoundingClientRect();
@@ -238,7 +246,7 @@ describe('math that tries to leave the document', () => {
   });
 
   it('clips inline math without moving it off the text baseline (in Chrome; see _blocks.scss)', async () => {
-    const root = await render('Before $\\frac{a}{b}$ after', '.math-inline .katex');
+    const root = await render('Before $\\frac{a}{b}$ after', allMath);
     const math = root.querySelector<HTMLElement>('.math-inline')!;
     const clipped = root.querySelector('.math-inline .katex')!.getBoundingClientRect().top;
     math.style.overflow = 'visible';

@@ -92,6 +92,8 @@ export class DlNodeComponent implements OnChanges {
     if (changes['node']) {
       this.canonical = normalize(this.node as DlExtendedValue);
       this.current.set(this.canonical);
+      this.loadMath();
+      this.loadHighlighter();
       if (this.isMermaid) {
         this.mermaidSvg = null;
         this.mermaidService.render(this.codeText).then(svg => {
@@ -199,9 +201,30 @@ export class DlNodeComponent implements OnChanges {
     return this.hlService.highlight(code, this.canonical.language);
   }
 
-  get mathHtml(): SafeHtml | null {
-    if (this.canonical.type !== 'math' || !this.canonical.text) return null;
-    return this.katexService.render(this.canonical.text, this.canonical.displayMode ?? false);
+  /** The rendered formula; empty until KaTeX has loaded, which happens on the first formula. */
+  mathHtml: SafeHtml | null = null;
+
+  private loadMath(): void {
+    const node = this.canonical;
+    if (node.type !== 'math' || !node.text) {
+      this.mathHtml = null;
+      return;
+    }
+    const displayMode = node.displayMode ?? false;
+    this.mathHtml = this.katexService.renderLoaded(node.text, displayMode);
+    if (this.mathHtml) return;
+    this.katexService.render(node.text, displayMode).then(html => {
+      if (this.canonical !== node) return;
+      this.mathHtml = html;
+      this.cdr.markForCheck();
+    });
+  }
+
+  /** Code shows plain until highlight.js has loaded, then re-renders highlighted. */
+  private loadHighlighter(): void {
+    if (this.canonical.type !== 'pre' || !this.canonical.language || this.isMermaid) return;
+    if (this.hlService.loaded) return;
+    this.hlService.load().then(() => this.cdr.markForCheck());
   }
 
   /**

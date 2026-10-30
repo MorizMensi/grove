@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import mermaid from 'mermaid';
-import DOMPurify from 'dompurify';
+import type { Mermaid } from 'mermaid';
+import type { DOMPurify as Purifier } from 'dompurify';
 
 /** Mermaid's own list, which `secure` replaces, plus every key that can turn HTML labels or CSS back on. */
 const SECURE_KEYS = [
@@ -25,54 +25,56 @@ function stripFetchingCss(css: string): string {
     .replace(/image-set\s*\([^)]*\)/gi, 'none');
 }
 
+/** Mermaid and the second sanitiser, loaded on the first diagram: a document without one never pulls them in. */
 @Injectable({ providedIn: 'root' })
 export class MermaidService {
   private readonly sanitizer = inject(DomSanitizer);
-  // An instance of its own, so the hooks Mermaid adds to the global DOMPurify never apply here.
-  private readonly purifier = DOMPurify(window);
-  private initialized = false;
+  private loading: Promise<{ mermaid: Mermaid; purifier: Purifier }> | null = null;
   private counter = 0;
 
-  constructor() {
-    this.purifier.addHook('uponSanitizeAttribute', (_node, data) => {
-      if (data.attrName === 'style') data.attrValue = stripFetchingCss(data.attrValue);
-    });
-    this.purifier.addHook('uponSanitizeElement', (node, data) => {
-      if (data.tagName === 'style' && node.textContent) node.textContent = stripFetchingCss(node.textContent);
-    });
-  }
-
   async render(code: string): Promise<SafeHtml | null> {
-    if (!this.initialized) {
-      mermaid.initialize({
-        startOnLoad: false,
-        securityLevel: 'strict',
-        htmlLabels: false,
-        flowchart: { htmlLabels: false },
-        secure: SECURE_KEYS,
-      });
-      this.initialized = true;
-    }
+    this.loading ??= load();
+    const { mermaid, purifier } = await this.loading;
     const container = document.createElement('div');
     container.style.position = 'absolute';
     container.style.left = '-9999px';
     document.body.appendChild(container);
     try {
       const { svg } = await mermaid.render('mermaid-' + this.counter++, code, container);
-      return this.sanitizer.bypassSecurityTrustHtml(this.purify(svg));
+      return this.sanitizer.bypassSecurityTrustHtml(purify(purifier, svg));
     } catch {
       return null;
     } finally {
       container.remove();
     }
   }
+}
 
-  private purify(svg: string): string {
-    return this.purifier.sanitize(svg, {
-      USE_PROFILES: { svg: true, svgFilters: true },
-      ADD_TAGS: ['style'],
-      FORBID_TAGS,
-      FORBID_ATTR,
-    });
-  }
+async function load(): Promise<{ mermaid: Mermaid; purifier: Purifier }> {
+  const [{ default: mermaid }, { default: DOMPurify }] = await Promise.all([import('mermaid'), import('dompurify')]);
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: 'strict',
+    htmlLabels: false,
+    flowchart: { htmlLabels: false },
+    secure: SECURE_KEYS,
+  });
+  // An instance of its own, so the hooks Mermaid adds to the global DOMPurify never apply here.
+  const purifier = DOMPurify(window);
+  purifier.addHook('uponSanitizeAttribute', (_node, data) => {
+    if (data.attrName === 'style') data.attrValue = stripFetchingCss(data.attrValue);
+  });
+  purifier.addHook('uponSanitizeElement', (node, data) => {
+    if (data.tagName === 'style' && node.textContent) node.textContent = stripFetchingCss(node.textContent);
+  });
+  return { mermaid, purifier };
+}
+
+function purify(purifier: Purifier, svg: string): string {
+  return purifier.sanitize(svg, {
+    USE_PROFILES: { svg: true, svgFilters: true },
+    ADD_TAGS: ['style'],
+    FORBID_TAGS,
+    FORBID_ATTR,
+  });
 }

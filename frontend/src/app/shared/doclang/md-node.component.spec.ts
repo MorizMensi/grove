@@ -27,7 +27,15 @@ class HostComponent {
 
 const DOC_URL = '/docs/guide';
 
-async function render(md: string, ready = 'dl-node'): Promise<HTMLElement> {
+type Ready = string | ((root: HTMLElement) => boolean);
+
+/** Every formula has been rendered (KaTeX loads on the first one). */
+const allMath: Ready = root => {
+  const math = Array.from(root.querySelectorAll('.math-inline, .math-block'));
+  return math.length > 0 && math.every(el => el.childElementCount > 0);
+};
+
+async function render(md: string, ready: Ready = 'dl-node'): Promise<HTMLElement> {
   markdown = md;
   TestBed.configureTestingModule({
     providers: [provideRouter([{ path: '**', component: HostComponent }])],
@@ -37,7 +45,7 @@ async function render(md: string, ready = 'dl-node'): Promise<HTMLElement> {
   const root = harness.routeNativeElement as HTMLElement;
   await waitFor(() => {
     harness.detectChanges();
-    return root.querySelector(ready) !== null;
+    return typeof ready === 'string' ? root.querySelector(ready) !== null : ready(root);
   });
   return root;
 }
@@ -123,7 +131,7 @@ describe('md-node (Grove rendering contract)', () => {
 
   describe('code', () => {
     it('highlights a known language with label, copy button and line numbers', async () => {
-      const root = await render('```ts\nconst x = 1;\nlet y = 2;\n```');
+      const root = await render('```ts\nconst x = 1;\nlet y = 2;\n```', '.hljs-keyword');
       expect(root.querySelector('.language-label')?.textContent?.trim()).toBe('TypeScript');
       expect(root.querySelector('.copy-btn')?.textContent?.trim()).toBe('Copy');
       const code = root.querySelector('code.language-ts');
@@ -149,20 +157,20 @@ describe('md-node (Grove rendering contract)', () => {
 
   describe('math', () => {
     it('renders inline and display math with KaTeX', async () => {
-      const root = await render('Inline $a^2$.\n\n$$\n\\int x\\,dx\n$$');
+      const root = await render('Inline $a^2$.\n\n$$\n\\int x\\,dx\n$$', allMath);
       expect(root.querySelector('span.math-inline .katex')).toBeTruthy();
       expect(root.querySelector('div.math-block .katex-display')).toBeTruthy();
     });
 
     it('shows a TeX parse error inline instead of throwing', async () => {
-      const root = await render('$x^$');
+      const root = await render('$x^$', allMath);
       expect(root.querySelector('.math-inline .katex-error')).toBeTruthy();
     });
 
     it('does not trust TeX: \\href and \\url produce no links', async () => {
       const root = await render(
         '$\\href{javascript:alert(1)}{x}$ and $\\url{https://example.com}$',
-        '.math-inline',
+        allMath,
       );
       expect(root.querySelector('.math-inline a')).toBeNull();
       expect(root.innerHTML).not.toContain('href="javascript:');
