@@ -28,6 +28,8 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
   at 32 levels, deeper content is flattened into plain paragraphs, and
   a document that still fails to render shows an error instead of the
   old one.
+- About 120 nested blockquotes no longer crash the view: the same
+  32-level cap applies to the tree the view renders.
 
 ### Removed
 

@@ -209,6 +209,15 @@ describe('DlNodeComponent on DocLang it did not convert', () => {
     });
   }
 
+  it('caps DocLang nested 1000 deep at 32 levels and keeps the text', () => {
+    let node: DlNode = { type: 'p', children: [{ text: 'innermost' }] };
+    for (let i = 0; i < 1000; i++) node = { type: 'quote', children: [node, 'level ' + i] as DlNode[] };
+    const root = renderNode(node);
+    expect(root.querySelectorAll('blockquote').length).toBeLessThanOrEqual(32);
+    expect(root.textContent).toContain('innermost');
+    expect(root.textContent).toContain('level 0');
+  });
+
   it('accepts only hex colours in style fields', () => {
     const root = renderNode({
       text: 'x',
