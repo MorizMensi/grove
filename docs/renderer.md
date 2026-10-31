@@ -4,7 +4,7 @@ Grove's Markdown renderer, packaged as an Angular library so other
 apps render documents exactly as Grove does. Grove's own app imports
 it; there is one renderer.
 
-- **Package:** `grovemd-renderer`, 0.1.0. Source in
+- **Package:** `grovemd-renderer`, 0.1.1. Source in
   `frontend/projects/renderer/`, built with ng-packagr in partial
   Ivy, so Angular links it at build time (checked with Angular 22.2:
   `ng build` and a Vitest render test).
@@ -38,7 +38,7 @@ Releases are tarballs, not npm. Pin one by URL; the lockfile records
 its integrity hash:
 
 ```bash
-npm install https://s.mensi.at/lib/grovemd-renderer/0.1.0/grovemd-renderer-0.1.0.tgz
+npm install https://s.mensi.at/lib/grovemd-renderer/0.1.1/grovemd-renderer-0.1.1.tgz
 ```
 
 Then, in `angular.json`:
@@ -135,8 +135,11 @@ The contract, on both sides:
 6. **Bare `#fragment` links never reach a resolver.** The renderer
    keeps them on the current document: the `href` is the current
    path and query plus the fragment, so a new tab opens the same
-   document; a plain click scrolls smoothly to the id and emits no
-   `navigate`.
+   document; a plain click scrolls smoothly to the id, moves focus
+   to it (adding `tabindex="-1"` to an element that is not focusable,
+   such as a heading) so the next Tab continues from there, and emits
+   no `navigate`. Nothing else moves focus: not a render, not a click
+   whose id is missing, not a modified click.
 
 Any link with a fragment also gets an `aria-hidden` `.dl-link-print`
 twin pointing at the bare `#fragment`, for print exports.
@@ -193,7 +196,9 @@ CommonMark plus GFM tables, strikethrough and autolinks; `$…$` and
 `$$…$$` math through KaTeX; fenced code highlighted for json,
 typescript/ts, javascript/js, xml/html, css, bash/sh/shell,
 python/py, java, yaml/yml and sql, with a language label, a copy
-button and line numbers, and any other language shown as plain text
+button and line numbers (generated content with empty alternative
+text, so screen readers read only the code and a copy leaves them
+out), and any other language shown as plain text
 under its own label; ` ```mermaid ` fences as SVG diagrams (the
 source stays visible as code if Mermaid fails). Headings get
 GitHub-style slug ids: a repeat gets `-1`, `-2`, …, skipping any id
@@ -222,7 +227,7 @@ Limits on what one document can make the page do:
   macro expansion at 1000 steps, and inline math is clipped to the
   column.
 
-Not rendered, as of 0.1.0:
+Not rendered, as of 0.1.1:
 
 - block raw HTML, which is dropped with its text;
 - inline raw HTML tags, which are dropped while the text between

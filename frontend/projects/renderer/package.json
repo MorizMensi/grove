@@ -1,6 +1,6 @@
 {
   "name": "grovemd-renderer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Grove's Markdown renderer as an Angular library: GFM, KaTeX, Mermaid and highlighting, with host-supplied link and asset resolvers.",
   "license": "MIT",
   "author": "Moriz Mensi-Klarbach",

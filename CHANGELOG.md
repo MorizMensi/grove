@@ -37,6 +37,13 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `grovemd-renderer` 0.1.1: screen readers no longer read a code
+  block's line numbers with the code ("1 const answer…"); the numbers
+  still stay out of a copy.
+- `grovemd-renderer` 0.1.1: clicking a `#section` link in a document
+  moves focus to the section (a heading gets `tabindex="-1"`), so the
+  next Tab continues from there instead of from the link. Nothing
+  takes focus on load.
 - A deeply nested document (3 KB of `>`) no longer overflows the
   stack and leaves the previous document on screen. Nesting is capped
   at 32 levels, deeper content is flattened into plain paragraphs, and
