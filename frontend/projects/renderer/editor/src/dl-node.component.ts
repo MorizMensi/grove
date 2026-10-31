@@ -29,6 +29,16 @@ function attempt<T>(resolve: () => T | null): T | null {
   }
 }
 
+/**
+ * Moves focus to a fragment's target, as following the link would set the Tab start point. A target
+ * that is not focusable (a heading) gets `tabindex="-1"`: focusable by script, still out of the Tab order.
+ */
+function focusTarget(target: HTMLElement): void {
+  if (target.tabIndex < 0 && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+  // The smooth scroll above is already under way.
+  target.focus({ preventScroll: true });
+}
+
 const SAFE_ICON_RE = /^[a-z0-9-]+$/;
 const MAX_HIGHLIGHT = 64 * 1024;
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
@@ -267,6 +277,7 @@ export class DlNodeComponent implements OnChanges {
       if (typeof target?.scrollIntoView === 'function') {
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
+      if (target) focusTarget(target);
     }
   }
 

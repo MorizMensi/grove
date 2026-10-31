@@ -193,12 +193,33 @@ describe('DocRendererComponent', () => {
         expect(host.navigated).toEqual([]);
       });
 
+      it('moves focus to the target on a plain click, so the next Tab starts there', async () => {
+        spyOn(Element.prototype, 'scrollIntoView');
+        const root = await render('# Sec\n\n[s](#sec)');
+        const heading = root.querySelector<HTMLElement>('#sec')!;
+        click(root.querySelector('a.dl-link-screen')!);
+        expect(document.activeElement).toBe(heading);
+        expect(heading.getAttribute('tabindex')).toBe('-1');
+      });
+
+      it('moves no focus and adds no tabindex until a link is clicked', async () => {
+        const before = document.activeElement;
+        const root = await render('# Sec\n\n[s](#sec)\n\n[t](#nowhere)');
+        expect(document.activeElement).toBe(before);
+        expect(root.querySelector('#sec')!.hasAttribute('tabindex')).toBeFalse();
+        click(root.querySelectorAll('a.dl-link-screen')[1]);
+        expect(document.activeElement).toBe(before);
+        expect(root.querySelector('[tabindex]:not(.dl-link-print)')).toBeNull();
+      });
+
       it('leaves a modified click to the browser', async () => {
         const scroll = spyOn(Element.prototype, 'scrollIntoView');
         const root = await render('# Sec\n\n[s](#sec)');
         expect(click(root.querySelector('a.dl-link-screen')!, { metaKey: true })).toBeFalse();
         expect(scroll).not.toHaveBeenCalled();
         expect(host.navigated).toEqual([]);
+        expect(document.activeElement).not.toBe(root.querySelector('#sec'));
+        expect(root.querySelector('#sec')!.hasAttribute('tabindex')).toBeFalse();
       });
 
       it('clicks without error where the DOM has no scrollIntoView (jsdom)', async () => {
