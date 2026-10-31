@@ -254,6 +254,19 @@ describe('DocRendererComponent', () => {
     });
   });
 
+  describe('code blocks', () => {
+    it('keeps line numbers out of the accessibility tree and out of a copy', async () => {
+      const root = await render('```ts\nconst a = 1;\nconst b = 2;\n```', 'code[data-line-numbers]');
+      const code = root.querySelector('code[data-line-numbers]')!;
+      const numbers = getComputedStyle(code, '::before');
+      // The alternative text after `/` is what assistive technology reads: nothing.
+      expect(numbers.content).toMatch(/\/\s*""$/);
+      expect(numbers.content).toContain('1');
+      expect(numbers.userSelect).toBe('none');
+      expect(code.textContent).toBe('const a = 1;\nconst b = 2;');
+    });
+  });
+
   describe('images', () => {
     it('hands the trimmed src and the docPath to the asset resolver', async () => {
       const resolver = jasmine.createSpy<AssetResolver>('assetResolver').and.returnValue('/assets/p.png');

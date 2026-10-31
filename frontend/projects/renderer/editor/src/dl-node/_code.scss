@@ -39,7 +39,10 @@ pre {
       position: relative;
 
       &::before {
+        /* After the `/`: the alternative text assistive technology reads, none.
+           The first line is for browsers without it, which drop the second. */
         content: attr(data-line-numbers);
+        content: attr(data-line-numbers) / "";
         position: absolute;
         left: 0;
         top: calc(-1 * var(--grovemd-space-4));
