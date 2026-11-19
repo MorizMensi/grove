@@ -56,8 +56,11 @@ Replace the two `/ABSOLUTE/PATH/TO/...` strings with:
 
 If you want to enable editing from the launch agent, add
 `--allow-edits` (and optionally `--git-commit`) to
-`ProgramArguments`. A launchd-managed editor is single-user and
-localhost-only, same as the on-demand invocation. Note: the
+`ProgramArguments`. Grove listens on all interfaces and has no
+authentication, so a permanently running instance with
+`--allow-edits` (or `--allow-chat`) is writable by anyone who can
+reach its port: keep the port closed to the network with a host
+firewall, or put a proxy bound to `127.0.0.1` in front of it. Note: the
 auto-reopen-on-login behaviour means a mistyped flag will keep
 restarting — use `launchctl unload` while debugging.
 
@@ -146,8 +149,11 @@ Build + run:
 
 ```bash
 docker build -t grove .
-docker run --rm -p 3000:3000 -v /path/to/docs:/docs grove
+docker run --rm -p 127.0.0.1:3000:3000 -v /path/to/docs:/docs grove
 ```
+
+`-p 127.0.0.1:3000:3000` publishes the port on the host's loopback
+only; a plain `-p 3000:3000` would expose Grove to the network.
 
 Caveats:
 

@@ -3,7 +3,7 @@
 Grove has **two** build targets that share 99% of the code path:
 
 - **Server mode** — the default. The CLI boots Express and
-  serves the SPA + API on localhost. Every directory listing is
+  serves the SPA + API on the chosen port (all interfaces). Every directory listing is
   a live `readdir()`.
 - **Wiki mode** — a static bundle. The SPA reads a
   pre-computed `wiki-manifest.json` instead of calling the API,

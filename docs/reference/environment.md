@@ -15,7 +15,7 @@ One script in the repo references one variable.
 
 ## Why so few?
 
-Grove is a single-user localhost tool. Every knob that affects
+Grove is a single-user tool. Every knob that affects
 behaviour on a given run is a CLI flag so the invocation is
 self-documenting:
 
