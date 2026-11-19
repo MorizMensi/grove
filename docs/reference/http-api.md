@@ -26,12 +26,12 @@ flowchart LR
 
 ## Middleware chain
 
-Write routes all share the same prefix chain, declared explicitly in
-`server/documents.ts`:
+Write routes share one chain, declared in `server/documents.ts`.
+`PUT` runs all of it; `POST` and `DELETE` take no body and run only
+`requireEdits` and the handler:
 
 ```
 requireEdits(allowEdits)   # 403 edits-disabled if --allow-edits absent
-  → csrfOrigin             # 403 bad-origin on Origin/Host mismatch
   → jsonOnly               # 415 unsupported-media-type if not JSON (PUT)
   → express.json({limit:'10mb'})  # 413 too-large if body exceeds (PUT)
   → jsonErrorHandler       # maps parse errors to {error: 'bad-json'}
@@ -41,11 +41,9 @@ requireEdits(allowEdits)   # 403 edits-disabled if --allow-edits absent
 The order matters:
 
 1. `requireEdits` runs first so a disabled server never parses a body.
-2. `csrfOrigin` runs before body parsing so drive-by POSTs are rejected
-   cheaply.
-3. `jsonOnly` runs before `express.json` — without it, non-JSON bodies
+2. `jsonOnly` runs before `express.json` — without it, non-JSON bodies
    produce an empty `req.body = {}` instead of 415.
-4. `jsonErrorHandler` catches `entity.too.large` and
+3. `jsonErrorHandler` catches `entity.too.large` and
    `entity.parse.failed` from `express.json` and normalizes them to
    Grove's error vocabulary.
 
@@ -207,7 +205,6 @@ Shape: `SaveDocumentResponse`.
 ### Response 403
 
 - `{ "error": "edits-disabled" }` — `--allow-edits` not set.
-- `{ "error": "bad-origin" }` — `Origin` missing or host mismatch.
 - `{ "error": "forbidden" }` — `ensureInside` rejected the path.
 
 ### Response 409
@@ -294,7 +291,6 @@ Shape: `CreateEntryResponse`. `mtime` is omitted for directories.
 ### Response 403
 
 - `{ "error": "edits-disabled" }`
-- `{ "error": "bad-origin" }`
 
 ### Response 409
 
@@ -336,7 +332,6 @@ Empty body on success.
 ### Response 403
 
 - `{ "error": "edits-disabled" }`
-- `{ "error": "bad-origin" }`
 - `{ "error": "forbidden" }` — includes the `docsDir` self-delete
   guard.
 
@@ -370,7 +365,8 @@ No parameters.
     "terminal": true,
     "claude": true,
     "edits": true,
-    "gitCommit": false
+    "gitCommit": false,
+    "chat": false
   }
 }
 ```
@@ -382,10 +378,7 @@ No parameters.
 | `supports.claude` | boolean | `true` on darwin only. |
 | `supports.edits` | boolean | Reflects `--allow-edits`. The real gate is `requireEdits` middleware — this field is only for UI hiding. |
 | `supports.gitCommit` | boolean | Reflects `--git-commit`. Controls the "auto-commit" pill in the status bar. |
-
-> The previous `supports.zed` field was **removed** when Zed
-> integration was retired in favour of the in-browser editor. Any
-> lingering frontend reference to `'zed'` is a bug.
+| `supports.chat` | boolean | Reflects `--allow-chat`. The real gate is `requireChat`, which answers 404 when it is off. |
 
 ## `POST /api/open`
 
@@ -468,155 +461,13 @@ should have hidden the button, but the server is still defensive.
 
 ## `/api/chat/*` — chat surface
 
-The chat surface drives `claude -p` against an allowlisted cwd and
-streams its output back as SSE. Mounted only when the server was
-started with `--allow-chat`. **Without that flag every chat route
-returns 404** (not 403) — the response is indistinguishable from "no
-such route", so a passive attacker cannot fingerprint chat-disabled
-instances by status code. The SPA `/chat` route is hidden by the same
-posture (the `canMatch` guard refuses to mount the chat shell when
-`/api/capabilities` reports `supports.chat: false`).
+Mounted always; with `--allow-chat` off every route, including
+unknown ones below `/api/chat/`, answers `404 { "error": "not-found" }`.
+The routes, bodies, answers, SSE frames and limits are listed in
+[architecture/chat](../architecture/chat.md#http-api).
 
 Source:
 [`server/chat/chat-router.ts`](https://github.com/MorizMensi/grove/blob/main/server/chat/chat-router.ts)
-
-### Middleware chain
-
-```
-requireChat(allowChat)   # 404 not-found when --allow-chat absent
-  → csrfOrigin           # 403 bad-origin on Origin/Host mismatch
-  → jsonOnly             # 415 (POST routes only)
-  → express.json({limit})  # 256kb on /sessions, 100kb on /answer
-  → jsonErrorHandler
-  → handler
-```
-
-The 404 from `requireChat` runs *first* so the existence of the chat
-surface cannot be probed via a CSRF mismatch (which would otherwise
-leak 403 instead of 404).
-
-### Cwd allowlist
-
-Every cwd handed to `claude -p` passes through
-[`cwd-allowlist.ts`](https://github.com/MorizMensi/grove/blob/main/server/chat/cwd-allowlist.ts):
-realpath containment check, NUL-byte rejection, separator-boundary
-match (so `/projects/foo` does not allow `/projects/foobar`). The
-returned realpath is what the spawned process actually uses, closing
-TOCTOU regressions on symlinked roots.
-
-### `POST /api/chat/sessions`
-
-Start a new run. Body cap: 256 KB.
-
-```json
-{
-  "role": "plan",
-  "mode": "plan",
-  "cwd": "/work/grove",
-  "allowedTools": ["Read", "Grep"],
-  "blocks": [ /* PlacedBlock[] */ ],
-  "body": "free-form prompt text"
-}
-```
-
-Returns:
-
-```json
-{ "sessionId": "mock-1" }
-```
-
-`cwd` is checked against the allowlist; rejection → 403
-`cwd-not-allowed`.
-
-### `GET /api/chat/sessions`
-
-List recent / running sessions:
-
-```json
-[
-  {
-    "id": "mock-1",
-    "header": {
-      "role": "plan",
-      "mode": "plan",
-      "cwd": "/work/grove",
-      "status": "running",
-      "startedAt": "2026-05-05T12:00:00Z"
-    }
-  }
-]
-```
-
-### `GET /api/chat/sessions/:id/stream`
-
-Open an SSE stream of the live run. Frames:
-
-- **Default `message` event** — raw stream-JSON from `claude -p`
-  (`type` ∈ `system`, `assistant`, `user`, `result`).
-- **`event: status`** — synthetic lifecycle (`spawned` / `aborted` /
-  `timeout` / `done` / `error`).
-- **`event: question`** — synthetic, from the grove-ask MCP bridge
-  (Phase 6).
-
-### `GET /api/chat/sessions/:id/log`
-
-Same wire format as `/stream`, but replays a finished session from
-the durable JSONL cache and ends.
-
-### `POST /api/chat/sessions/:id/answer`
-
-Resolve a pending `mcp__grove-ask__ask_user` question. Body cap: 100
-KB. Body shape mirrors the spec's `AskUserOutput`:
-
-```json
-{
-  "questionId": "q-1",
-  "answer": {
-    "answers": {
-      "Continue?": "yes",
-      "Pick areas": ["docs", "tests"]
-    },
-    "cancelled": false
-  }
-}
-```
-
-`questionId` is the `id` from the matching `event: question` SSE
-frame. Inside `answer.answers`, keys are the original question texts
-exactly as the model sent them; values are `string` for single-select
-or typed-text picks, `string[]` for multi-select. `answer.cancelled`
-is optional and signals the user dismissed the modal without
-submitting (the model treats this as a hint to abort cleanly).
-
-Returns:
-
-- `204` — answer forwarded.
-- `400 bad-body` — missing `questionId`, missing `answer`, or
-  `answer.answers` not an object.
-- `404 not-found` — no session with that id.
-- `503 bridge-unavailable` — session exists but the grove-ask bridge
-  is not currently wired (no `--mcp-config` factory, or session ended).
-- `409 no-child-connected` — bridge is alive but the MCP child has
-  disconnected; the run should be aborted.
-
-### `POST /api/chat/sessions/:id/abort`
-
-Empty body. Returns 204; emits `event: status\ndata: {state:"aborted"}`
-on the live SSE stream for the matching `:id`.
-
-### `GET /api/chat/cwds`
-
-Returns the configured allowlist:
-
-```json
-{
-  "cwds": ["/work/grove", "/work/grove-plugins"],
-  "default": "/work/grove"
-}
-```
-
-`default` reflects `--chat-default-cwd` if supplied, otherwise the
-first root.
 
 ## `GET /_content/<path>`
 
@@ -669,13 +520,14 @@ Note the Express 5 named-wildcard syntax.
 ## Error vocabulary
 
 Every error body is a `{ error: string }` object — clients match on
-the constant. No stack traces or absolute paths leak to the client.
+the constant. No stack traces or absolute paths leak to the client, except the
+`execFile` message in a `POST /api/open` 500. Chat error codes are
+listed in [architecture/chat](../architecture/chat.md#http-api).
 The full list, grouped by the layer that emits it:
 
 | Layer | Code | HTTP |
 | --- | --- | --- |
 | `requireEdits` | `edits-disabled` | 403 |
-| `csrfOrigin` | `bad-origin` | 403 |
 | `ensureInside` | `forbidden` | 403 |
 | `jsonOnly` | `unsupported-media-type` | 415 |
 | `express.json` | `too-large` | 413 |
