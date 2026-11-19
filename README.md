@@ -1,107 +1,79 @@
 # Grove
 
-**A local markdown wiki — and now editor — for any folder.**
+**A local Markdown wiki and editor for any folder.**
 
-Point Grove at a directory full of notes, docs, or assets and it turns
-the folder into a browseable Angular SPA with live markdown rendering,
-syntax highlighting, math, diagrams, and media previews. Pass
-`--allow-edits` and the same surface becomes a Typora-style hybrid
-editor that writes back to the filesystem. No database, no cloud, no
-auth — a single-user localhost tool that keeps every note as a stone in
-your cairn.
+Point Grove at a directory of notes, docs or assets and it serves the
+folder as a browsable web app: Markdown with GitHub-flavoured tables,
+syntax highlighting, KaTeX math and Mermaid diagrams, plus previews
+of images, video, audio, PDF, SVG and sandboxed HTML. With
+`--allow-edits` the same view becomes a Typora-style editor that
+writes back to disk. There is no database and no cloud: the folder is
+the data.
 
 ```bash
 npx grovemd ~/Documents/notes
 # → http://localhost:3000
 ```
 
-> Grove is published on npm as [`grovemd`](https://www.npmjs.com/package/grovemd)
-> (the unscoped name `grove` is held by a dormant package — we're working
-> on it). The installed CLI is named `grove`.
+Grove is published on npm as [`grovemd`](https://www.npmjs.com/package/grovemd);
+the installed command is `grove`. The newest published release is
+0.3.0. The chat surface, the command palette with rebindable
+shortcuts and the separate renderer library are newer than 0.3.0:
+build from source to get them.
 
 ## Documentation
 
-The full Grove wiki is hosted at **<https://morizmensi.github.io/grove/>** —
-served by Grove itself, the exact same renderer you get when you
-`npx grovemd` your own folder.
+The full documentation is served by Grove itself at
+**<https://morizmensi.github.io/grove/>** (the same pages as
+[`docs/`](docs/overview.md)).
 
-- [Getting started](https://morizmensi.github.io/grove/getting-started)
-- [Usage](https://morizmensi.github.io/grove/usage)
-- [Editing guide](https://morizmensi.github.io/grove/guides/editing)
-- [How it works](https://morizmensi.github.io/grove/how-it-works)
-- [Contributing](https://morizmensi.github.io/grove/contributing)
-- [Use Grove for your own wiki](https://morizmensi.github.io/grove/wiki-for-other-repos)
-- [Architecture overview](https://morizmensi.github.io/grove/architecture/overview)
+- [Getting started](docs/getting-started.md) and [Usage](docs/usage.md)
+- [Editing guide](docs/guides/editing.md)
+- [How it works](docs/how-it-works.md) and [Architecture](docs/architecture/overview.md)
+- [Security model](docs/architecture/security.md)
+- [Chat surface](docs/architecture/chat.md)
+- [CLI](docs/reference/cli.md) and [HTTP API](docs/reference/http-api.md)
+- [Use Grove for your own wiki](docs/wiki-for-other-repos.md)
+- [The renderer library](docs/renderer.md)
 
 ## Features
 
-### Rendering
+**Reading.** Markdown with GFM tables, strikethrough and autolinks;
+highlight.js for json, TypeScript, JavaScript, HTML/XML, CSS, Bash,
+Python, Java, YAML and SQL; `$inline$` and `$$block$$` math through
+KaTeX; Mermaid diagrams; heading anchors; relative links that move
+inside the app without a reload; previews of media, PDF, SVG and
+HTML (sandboxed, no scripts). Task-list checkboxes and footnotes are
+not rendered.
 
-- **Markdown + GFM** — tables, strikethrough, autolinks (task-list
-  checkboxes and footnotes are not rendered yet)
-- **Syntax highlighting** — highlight.js for json, TypeScript,
-  JavaScript, HTML/XML, CSS, Bash, Python, Java, YAML and SQL
-- **Math** — LaTeX rendering via KaTeX (`$inline$` and `$$block$$`)
-- **Diagrams** — Mermaid flowcharts, sequence, class, state, ER, C4 …
-- **Media previews** — images, video, audio, PDF, SVG, and sandboxed
-  HTML previews with theme passthrough
-- **Anchor navigation** — GFM-style heading IDs with fragment scrolling
-- **Internal links** — relative markdown links route via the Angular
-  router (no full page reload)
+**Editing** (`--allow-edits`). One canvas that looks like the reading
+view: inline syntax (`**`, `_`, `` ` ``, links, heading `#`) shows only
+where the caret is, and fenced code, tables, Mermaid and images render
+as blocks until you click into them. `⌘S` / `Ctrl+S` saves atomically;
+a file changed on disk since you opened it gives a Reload / Overwrite
+/ Cancel choice. The sidebar creates and deletes files and folders.
+`--git-commit` adds one `grove: <verb> <path>` commit per write.
 
-### Editing (opt-in)
+**Navigation.** A command palette (`Mod+K`), a shortcut overview (`?`)
+and rebindable keyboard shortcuts, stored in the browser.
 
-- **In-browser Typora-style editor** — a single canvas identical to
-  view mode. Inline syntax (`**`, `_`, `` ` ``, `[link](url)`, heading
-  `#`) reveals only when the caret enters the span. Block widgets for
-  fenced code, tables, Mermaid, and images render live inside the
-  buffer and collapse to raw source when the caret enters their range.
-- **Explicit save** — `⌘S` / `Ctrl+S` writes atomically to disk. No
-  auto-save, no churn. Conflict detection via `If-Unmodified-Since`
-  with a **Reload / Overwrite / Cancel** banner on 409.
-- **Sidebar CRUD** — right-click (or Shift+F10) a sidebar row for
-  **New file**, **New folder**, **Delete**. Inline `+` on directory
-  rows for hover and keyboard users. Focus-trapped confirm-delete
-  modal.
-- **Git auto-commit** — `--git-commit` writes one
-  `grove: <verb> <rel>` commit per successful edit. Startup validates
-  the worktree and git identity so flags never silently no-op.
-- **Accessibility** — toggle button with `aria-pressed`, `role="menu"`
-  context menu, `role="dialog"` confirm modal with focus trap, singleton
-  polite live region. WAI-ARIA APG patterns throughout.
+**Chat** (`--allow-chat`, experimental). A drawer that composes a
+prompt and runs Claude Code (`claude -p`) in an allowlisted directory,
+streams the run back and answers its questions in the page. It needs
+the `claude` CLI and is powerful: read the
+[chat page](docs/architecture/chat.md) first.
 
-### Integrations (macOS)
+**macOS integrations.** Open the current folder in Terminal, or in a
+Terminal running `claude`.
 
-- **Open in Terminal** — spawns `open -a Terminal <dir>` on the
-  current folder.
-- **Open in Claude Code** — drives Terminal.app via `osascript` to
-  `cd <dir> && claude`.
-
-> Zed integration was removed in the editor release. The pencil
-> toolbar slot is now the edit-mode toggle.
-
-## Quick start
-
-```bash
-# Read-only viewer — safe default
-npx grovemd ~/Documents/notes
-
-# Enable in-browser editing
-npx grovemd ~/Documents/notes --allow-edits
-
-# Editing plus one commit per save (docs folder must be a git worktree)
-cd ~/notes && git init && git add . && git commit -m "initial"
-npx grovemd . --allow-edits --git-commit
-```
+**Themes.** Seven palettes (Grove, Classic Blue, Blossom, Saffron,
+Iris, Ember, Cove), each in light, dark or system mode.
 
 ## Install
 
 ```bash
-# one-off
-npx grovemd <folder>
-
-# globally
-npm install -g grovemd
+npx grovemd <folder>        # one-off
+npm install -g grovemd      # or globally
 grove <folder>
 ```
 
@@ -111,58 +83,65 @@ Requires Node 20 or newer.
 
 ```
 grove [folder] [options]
+grove build-wiki --docs <path> [--out <path>] [--base-href <href>] [--site-name <name>]
 
 Options
-  --port <number>           Port to serve on (default: 3000)
-  --no-open                 Do not auto-open the browser
-  --allow-edits             Enable in-browser editing of .md files
-  --git-commit              Commit every successful write (requires
-                            --allow-edits and a docs folder inside a
-                            git worktree)
-  --disable-security <csv>  UNSAFE. Disable named safety checks.
-                            Comma-separated; may be repeated.
-                            Valid values: allow-symlinks
-  -h, --help                Show this help
+  --port <number>             Port to serve on (default: 3000)
+  --no-open                   Do not open the browser
+  --allow-edits               Enable editing (PUT/POST/DELETE /api/documents)
+  --git-commit                Commit every successful write (needs --allow-edits
+                              and a docs folder inside a git worktree)
+  --allow-chat                Enable the chat surface (needs a --chat-root)
+  --chat-root <path>          Directory a chat run may work in; repeatable
+  --chat-default-cwd <path>   Pre-selected chat directory, inside a --chat-root
+  --disable-security <csv>    UNSAFE escape hatches; only value: allow-symlinks
+  -h, --help                  Show help
 ```
-
-Examples:
 
 ```bash
 grove ~/docs
-grove ~/docs --port 8080
-grove . --no-open
-grove ~/vault --allow-edits
+grove ~/docs --port 8080 --no-open
 grove ~/vault --allow-edits --git-commit
-grove ~/vault --allow-edits --disable-security allow-symlinks
+grove ~/notes --allow-chat --chat-root ~/code/app
 ```
 
-The edit surface is gated by `--allow-edits` at the middleware level.
-Without the flag, every `PUT/POST/DELETE` on `/api/documents` returns
-`403 edits-disabled` — the UI pencil is cosmetic, not load-bearing.
+`folder` defaults to the current directory. Grove has no
+configuration file and reads no environment variables. Every flag is
+described in the [CLI reference](docs/reference/cli.md).
 
-## Configuration
+The Terminal and Claude actions work on macOS only; elsewhere their
+buttons are hidden and the API answers 501. Editing works wherever
+Node runs.
 
-Grove is configured entirely through its CLI arguments. No
-configuration files. Environment variables are used only by opt-in
-scripts (see [docs/reference/environment](docs/reference/environment.md)).
+## Security in short
 
-### Action support by platform
+Grove is a single-user tool and has **no authentication**.
 
-| Action   | darwin | linux    | win32    |
-| -------- | ------ | -------- | -------- |
-| terminal | yes    | HTTP 501 | HTTP 501 |
-| claude   | yes    | HTTP 501 | HTTP 501 |
-| edits    | yes    | yes      | yes      |
+- **Network.** It listens on **all interfaces**, not only
+  `localhost`, and checks neither `Origin` nor `Host`. Anyone who can
+  reach the port can read the folder and use every enabled feature.
+  Restrict access with a firewall or a loopback-only proxy, and see
+  [what a cross-site page can still do](docs/architecture/security.md#network-exposure-and-cross-site-requests).
+- **Paths.** Every path is resolved inside the folder, by realpath,
+  so `..` and symlinks cannot escape it (unless
+  `--disable-security allow-symlinks`). Dotfiles are not listed and
+  `/_content/` refuses them.
+- **Writes** need `--allow-edits`; the server refuses them otherwise,
+  whatever the UI shows.
+- **Documents are untrusted.** Raw HTML in Markdown is dropped, links
+  and images are limited to `http(s)`, `mailto` and same-origin URLs,
+  KaTeX and Mermaid run in their strict modes, and HTML/SVG files open
+  in a sandbox without scripts.
+- **Chat** runs Claude Code with the permission mode the request asks
+  for, including `bypassPermissions`. Enable it only where nothing but
+  your own browser can reach Grove.
 
-`terminal` and `claude` rely on macOS primitives (`open -a Terminal`,
-`osascript` driving Terminal.app). On other platforms the buttons are
-hidden by the frontend and the API returns 501 if called directly.
-Editing works on every platform Node 20 runs on.
+Details: [security model](docs/architecture/security.md).
 
 ## Use Grove as your wiki
 
-Grove can render **any repo's `docs/` folder** as a static wiki on
-GitHub Pages. Add this single workflow to your repo:
+Grove can publish any repository's `docs/` folder as a static,
+read-only wiki on GitHub Pages:
 
 ```yaml
 # .github/workflows/docs.yml
@@ -181,114 +160,35 @@ jobs:
     uses: MorizMensi/grove/.github/workflows/build-wiki.yml@main
     with:
       docs: docs
-      site-name: My Cool Library   # optional — defaults to the repo name
+      site-name: My Cool Library   # optional, defaults to the repo name
 ```
 
-Then enable GitHub Pages in **Settings → Pages → Source: GitHub Actions**
-and push a commit that touches `docs/`. Full walkthrough:
-[wiki-for-other-repos](https://morizmensi.github.io/grove/wiki-for-other-repos).
-
-The wiki build always produces a **read-only** bundle — no write routes
-ship into the static output, and `/api/capabilities` is replaced with
-a compile-time constant returning `supports.edits = false`.
-
-## Security model (short version)
-
-Grove is designed for **localhost, single-user** use. It still enforces
-trust boundaries so that a hostile tab cannot exfiltrate or corrupt
-files behind your back:
-
-- **Path containment** — every user path flows through `ensureInside()`
-  (`server/path-sandbox.ts`), which uses `realpath` to block symlink
-  escapes and requires a path-separator boundary so `/foo` doesn't
-  match `/foobar`. NUL bytes → 403.
-- **Edits gate** — `requireEdits(allowEdits)` middleware short-circuits
-  `PUT/POST/DELETE` with `403 edits-disabled` when the flag is absent.
-  Browser tabs can't flip it.
-- **CSRF** — `csrfOrigin` middleware compares `Origin` host to `Host`
-  on every state-changing verb. Mismatch → `403 bad-origin`.
-- **Per-route body parser** — no app-level `express.json()`. PUT caps
-  at 10 MB JSON; non-JSON bodies are rejected with 415.
-- **Dotfile deny on `/_content/`** — `dotfiles: 'deny'` with
-  `fallthrough: false` so the 403 isn't masked by the SPA catch-all.
-- **Iframe sandbox invariant** — HTML previews use
-  `sandbox="allow-same-origin"` and **never** `allow-scripts`. Enforced
-  at prepublish by `scripts/check-sandbox-invariant.mjs`.
-- **External tools use `execFile`** with an args array. The `claude`
-  action on macOS is the one string-building exception (AppleScript
-  requires it); the containment check is the load-bearing safety.
-- **URL safety** — `isSafeUrl` is called four times per render. Allowed
-  schemes: `http(s)://`, `mailto:`. Relative URLs, fragments, and
-  scheme-less strings pass.
-
-Full treatment: [docs/architecture/security](docs/architecture/security.md).
+Enable GitHub Pages under **Settings → Pages → Source: GitHub
+Actions** and push a commit that touches `docs/`. The bundle has no
+write routes. Walkthrough:
+[wiki-for-other-repos](docs/wiki-for-other-repos.md).
 
 ## Use the renderer in your own Angular app
 
-Grove's Markdown renderer is also a library, `grovemd-renderer`
-(`frontend/projects/renderer`), for Angular 19.2 to 22. Your app
-decides where links and images point; the renderer keeps its
-security guarantees whatever your resolvers return. The API, the CSS
-variables and the security limits are in
-[`docs/renderer.md`](docs/renderer.md).
+Grove's Markdown renderer is also an Angular library,
+`grovemd-renderer` (`frontend/projects/renderer`), for Angular 19.2 to
+22. Your app decides where links and images point; the renderer keeps
+its security guarantees whatever your resolvers return. API, CSS
+variables and limits: [docs/renderer.md](docs/renderer.md).
 
 ## Build from source
 
 ```bash
 git clone https://github.com/MorizMensi/grove.git
 cd grove
-npm ci
-(cd frontend && npm ci)
-npm run build
+npm ci && (cd frontend && npm ci)
+npm run build          # add `npm run build:wiki` for grove build-wiki
 node dist/server/bin/file-viewer.js <folder>
 ```
 
-The build produces a single `dist/` tree:
-
-```
-dist/
-├── server/                 # Express app + CLI entry
-│   ├── bin/file-viewer.js  # `grove` binary entry point
-│   ├── index.js            # createApp()
-│   ├── documents.js        # /api/documents GET/PUT/POST/DELETE
-│   ├── open.js             # /api/open
-│   ├── capabilities.js     # /api/capabilities
-│   ├── path-sandbox.js     # realpath-hardened containment
-│   ├── edits-middleware.js # requireEdits + csrfOrigin
-│   ├── fs-atomic.js        # tmp+rename writes
-│   ├── git.js              # --git-commit auto-commits
-│   └── wiki/               # grove build-wiki subcommand
-├── shared/                 # request/response schemas shared with frontend
-└── frontend/
-    ├── browser/            # Angular SPA (server mode)
-    └── wiki/               # Angular SPA (wiki-bundle mode)
-```
-
-See [docs/architecture/overview.md](docs/architecture/overview.md)
-(or the
-[hosted version](https://morizmensi.github.io/grove/architecture/overview))
-for the full project layout.
-
-## Testing
-
-```bash
-npm test              # server + frontend
-npm run test:server   # node --test with tsx loader
-npm run test:frontend # Karma + Jasmine + ChromeHeadless: Grove and the renderer
-                      # library, then a plain-Node check of the built package
-npm run check:sandbox # iframe sandbox invariant (prepublish gate)
-```
-
-Server tests live beside the module they cover (`*.test.ts`); frontend
-specs are co-located with source (`*.spec.ts`). New features are
-expected to land with tests — see the
-[contributing guide](docs/contributing.md).
-
-## Local deploy example (macOS)
-
-A launchctl-based deploy example lives under
-[`scripts/local-deploy/`](scripts/local-deploy/README.md). It is opt-in
-and not required for normal use.
+To run Grove permanently in the background, see
+[self-hosting](docs/guides/self-hosting.md). To contribute, see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
