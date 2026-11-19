@@ -8,18 +8,14 @@ tables, Mermaid, images) render through Grove's existing
 `DlNodeComponent` pipeline as block widgets. There is no separate
 source pane.
 
-The editor is gated at the server by `--allow-edits`. When the flag
-is absent, Grove runs exactly as it did before the editor landed: no
-write routes, no pencil, no sidebar CRUD affordances.
-
-For the design document that led to this implementation, see
-[`editor-design.md`](https://github.com/MorizMensi/grove/blob/main/editor-design.md)
-at the repo root.
+The editor is gated at the server by `--allow-edits`. Without the
+flag the write routes answer `403 edits-disabled`, and the pencil and
+the sidebar's create and delete affordances are hidden.
 
 ## Why CodeMirror 6
 
-The research phase concluded that CodeMirror 6's decoration system
-is the only approach that reliably handles:
+CodeMirror 6's decoration system handles what a hybrid editor
+needs:
 
 - IME composition (CJK, Korean, Thai) without dropped characters.
 - macOS dictation (Fn+Fn) and system-level text replacements.
@@ -27,10 +23,9 @@ is the only approach that reliably handles:
 - Cross-line replace decorations (hide/reveal of inline syntax).
 
 Obsidian Live Preview and `codemirror-rich-markdoc` validate the
-same pattern in production. Monaco was rejected because its
-tokenizer is per-line and cannot hide syntax across line boundaries.
-The EditContext API was rejected because browser support is not
-cross-compatible until 2027 at earliest.
+same pattern in production. Monaco's tokenizer is per-line and
+cannot hide syntax across line boundaries, and the EditContext API is
+not available in every browser.
 
 The wrapper around `EditorView` is hand-rolled (~30 lines in
 `editor.component.ts`) rather than pulling in a third-party Angular-
@@ -76,19 +71,14 @@ flowchart TD
 frontend/src/app/features/editor/
 ├── editor.component.ts         # EditorView lifecycle, signals I/O
 ├── editor.component.scss
-├── editor.component.spec.ts
 ├── save.service.ts             # PUT wrapper, mtime tracking, 409 handling
-├── save.service.spec.ts
 ├── extensions/
 │   ├── hybrid-markdown.ts      # StateField<DecorationSet>: hide/reveal
-│   ├── hybrid-markdown.spec.ts
 │   ├── block-widgets.ts        # Block-widget decoration producer
-│   ├── block-widgets.spec.ts
 │   ├── dl-block-widget.ts      # DlBlockWidget mounting DlNodeComponent
-│   └── dl-block-widget.spec.ts
+│   └── scroll-past-end.ts      # lets the last line scroll to the top
 └── services/
-    ├── block-render.service.ts # LRU cache keyed by block-source hash
-    └── block-render.service.spec.ts
+    └── block-render.service.ts # LRU cache keyed by block-source hash
 ```
 
 ## `EditorComponent`
@@ -276,7 +266,7 @@ doesn't jump when the real content arrives.
 
 ## Math blocks
 
-Math blocks (`$$…$$`) are **not** rendered as block widgets in v1.
+Math blocks (`$$…$$`) are **not** rendered as block widgets.
 Lezer-markdown has no native `$$` parser, and writing a reliable
 custom node would be multiple days of work with parser-edge-case
 risk. Math blocks stay as raw source while editing and render
@@ -386,45 +376,20 @@ rename is deferred to a future release because useful rename
 requires rewriting inbound wiki links, which is its own design
 problem.
 
-## Testing
+## Not supported
 
-- `hybrid-markdown.spec.ts` — fixture buffer + cursor position →
-  decoration set matches snapshot. Covers every inline reveal
-  pattern plus cross-line selections.
-- `block-widgets.spec.ts` — produces expected block-widget ranges
-  for each recognised block type.
-- `dl-block-widget.spec.ts` — widget `toDOM` mounts the component,
-  `destroy` returns it to the cache, click-to-caret works.
-- `block-render.service.spec.ts` — LRU eviction destroys component
-  refs; cache hit returns the exact previous element.
-- `editor.component.spec.ts` — signal inputs/outputs, keymap
-  wiring, theme swap.
-- `save.service.spec.ts` — 200/409/413/415/403 handling, `mtime`
-  tracking, Reload/Overwrite/Cancel flows.
-
-Server-side editor-path tests live in
-`server/documents.test.ts`, `server/git.test.ts`,
-`server/fs-atomic.test.ts`, and `server/path-sandbox.test.ts`.
-
-## Out of scope for v1
-
-- **Rename and move** — requires inbound-link rewriting.
+- **Rename and move** — they would need inbound links rewritten;
+  `F2` announces that rename is not available.
 - **`.markdown` extension and non-markdown editing** — `.md` only.
-- **Math blocks as CM6 widgets** — raw `$$…$$` in editor; KaTeX on
-  save. Revisited for v1.1 once a reliable Lezer `$$` extension
-  exists.
+- **Math blocks as CM6 widgets** — `$$…$$` stays raw in the editor
+  and renders in view mode.
 - **Image paste, drag-drop upload, in-editor image resizing, table
-  UI, slash-commands** — deferred.
+  UI, slash-commands.
 - **Collaborative or multi-tab editing** — out of scope; single-user
   tool.
 - **Commit author override, signed commits, branching, push** —
   Grove only produces local commits; push is left to the user.
-- **Full keyboard map (F2/Delete/Cmd+N), WCAG AA contrast/motion
-  audit** — follow-up polish.
-- **Explicit performance budget** — measured post-ship against real
-  vaults.
 - **Windows runtime support** — targets macOS and Linux.
-- **EditContext API** — not cross-browser until ≥2027.
 
 ## See also
 
@@ -433,6 +398,4 @@ Server-side editor-path tests live in
 - [Security model](./security.md) — the gates the editor sits behind
 - [Frontend layer](./frontend.md) — how the shell routes to edit mode
 - [DocLang renderer](./doclang.md) — the pipeline block widgets reuse
-- [editor-design.md](https://github.com/MorizMensi/grove/blob/main/editor-design.md)
-  — the original design doc
 - [Back to architecture index](./overview.md)
