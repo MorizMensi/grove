@@ -133,8 +133,7 @@ capabilities (fetched from `GET /api/capabilities`):
 | **Claude Code** | `supports.claude === true` (darwin only) |
 | **auto-commit** pill | `supports.gitCommit === true` (`--git-commit` set) |
 
-On non-darwin platforms only the Edit button can appear. The
-previous Zed button was removed when the in-browser editor landed.
+On non-darwin platforms only the Edit button can appear.
 
 ## Editing (short version)
 

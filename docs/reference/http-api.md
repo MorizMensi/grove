@@ -403,9 +403,8 @@ Content-Type: `application/json`
 Validation (zod schema
 [`shared/types/open.ts`](https://github.com/MorizMensi/grove/blob/main/shared/types/open.ts)):
 
-- `action` must be `"terminal"` or `"claude"`. `"zed"` no longer
-  exists; a request with `action: 'zed'` returns 400 with the zod
-  error shape.
+- `action` must be `"terminal"` or `"claude"`; anything else returns
+  400 with the zod error shape.
 - `path` must be a string, must not contain `..`, must not start with
   `/`.
 

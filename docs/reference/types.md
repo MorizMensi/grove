@@ -191,11 +191,6 @@ zod is **server-only** at runtime. The one runtime export
 (`OpenRequestSchema`) is pulled into the server via relative
 import and never appears in the Angular bundle.
 
-> `'zed'` was removed from `OpenActionSchema` when the in-browser
-> editor replaced the Zed integration. A request with
-> `{ action: 'zed' }` now returns 400 with the zod error format.
-> Any frontend reference to `'zed'` is a bug.
-
 ## `Capabilities`
 
 Lives on the server in

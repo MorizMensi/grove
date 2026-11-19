@@ -27,18 +27,6 @@ You can read what a Grove process is doing from `ps` or your shell
 history without reaching into the environment. The
 [CLI reference](./cli.md) is the exhaustive list of runtime knobs.
 
-## Removed variables
-
-### `ZED_BIN`
-
-Previously used to override the Zed binary location for the
-"Open in Zed" action. **Removed** when Zed integration was retired
-in favour of the in-browser editor. The Zed slot in the toolbar is
-now the edit-mode pencil toggle.
-
-If you had `ZED_BIN` set in a launchd plist or shell profile, it is
-harmlessly ignored — the value is no longer read.
-
 ## `PLIST_PATH`
 
 Only read by `scripts/local-deploy/restart.sh`. Not used by the

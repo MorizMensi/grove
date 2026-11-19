@@ -53,13 +53,6 @@ Grove's macOS-only shell integration is not ported yet.
 
 See [architecture/security#external-tools](../architecture/security.md#external-tools).
 
-### Zed button missing
-
-The Zed integration was **removed** when the in-browser editor
-landed. The pencil-toolbar slot is now the edit-mode toggle (see
-`--allow-edits`). `ZED_BIN` is no longer read. Update any
-bookmarks or scripts that relied on `supports.zed`.
-
 ### Edit pencil missing
 
 Three things have to be true for the pencil to render:

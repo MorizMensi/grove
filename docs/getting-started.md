@@ -130,9 +130,6 @@ current folder in an external tool (macOS only):
 On non-darwin platforms these buttons are hidden in the UI and
 the API returns 501 if called directly.
 
-> Grove's previous Zed integration was removed when the in-browser
-> editor landed. The pencil-toolbar slot is now the edit toggle.
-
 ## Troubleshooting
 
 - **Port already in use** — pass `--port 8080` (or any other

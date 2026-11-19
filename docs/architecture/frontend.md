@@ -187,9 +187,6 @@ the network — it flips `DocumentShellComponent.mode` between
 `file` and `file-edit`. In wiki mode every capability is false,
 so the buttons never render.
 
-> The previous Zed button was removed when the in-browser editor
-> landed. `supports.zed` is no longer exposed.
-
 ## Services
 
 ### DocumentService

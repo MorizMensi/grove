@@ -27,16 +27,13 @@ npm scripts, so nothing here runs unless you opt in.
    - the path to `dist/server/bin/file-viewer.js` in your local clone,
    - the path to the folder you want to serve.
 
-3. Optionally set `ZED_BIN` inside the `EnvironmentVariables` dict if
-   you want the "open in Zed" action to use a non-default path.
-
-4. Load it:
+3. Load it:
 
    ```bash
    launchctl load ~/Library/LaunchAgents/com.grove.plist
    ```
 
-5. Visit `http://localhost:3000` (or whichever port you chose).
+4. Visit `http://localhost:3000` (or whichever port you chose).
 
 ## Day-to-day
 

@@ -61,10 +61,6 @@ localhost-only, same as the on-demand invocation. Note: the
 auto-reopen-on-login behaviour means a mistyped flag will keep
 restarting — use `launchctl unload` while debugging.
 
-> `ZED_BIN` is no longer read by Grove. Any `EnvironmentVariables`
-> entry that set it is harmlessly ignored — the Zed integration was
-> removed when the in-browser editor landed.
-
 Load it:
 
 ```bash
