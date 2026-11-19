@@ -1,6 +1,6 @@
 # Server layer
 
-The server is an Express 5 app that does six things:
+The server is an Express 5 app that does seven things:
 
 1. Serves a **read API** for directory listings and raw file content.
 2. Serves a **write API** (gated by `--allow-edits`) for create,
@@ -10,7 +10,9 @@ The server is an Express 5 app that does six things:
 4. Serves an **open API** for macOS integrations (Terminal, Claude).
 5. Serves the **Angular SPA** and the **raw docs folder** as static
    files.
-6. Falls back to `index.html` for any unknown path so the SPA's
+6. Serves the **chat API** (gated by `--allow-chat`), which runs
+   `claude -p` and streams its events; see [chat](./chat.md).
+7. Falls back to `index.html` for any unknown path so the SPA's
    client-side router can take over.
 
 The CLI entry (`server/bin/file-viewer.ts`) wires argv parsing and
@@ -49,7 +51,7 @@ sequenceDiagram
   SPA->>SPA: md-node → dl-node → DOM
   Note over SPA,G: User clicks pencil, edits, ⌘S
   SPA->>E: PUT /api/documents?path=…
-  E->>D: requireEdits → csrfOrigin → jsonOnly → json → handler
+  E->>D: requireEdits → jsonOnly → json → handler
   D->>PS: ensureInside
   PS-->>D: absPath
   D->>FS: atomic write (tmp + rename)
@@ -61,62 +63,40 @@ sequenceDiagram
 
 Defined in
 [`server/index.ts`](https://github.com/MorizMensi/grove/blob/main/server/index.ts).
-Wires everything together:
+It mounts, in this order:
 
-```ts
-export interface CreateAppOptions {
-  allowEdits?: boolean;
-  gitCommit?: boolean;
-  disabledSecurity?: DisabledSecuritySet;
-}
+1. `/api/documents` — `documentsRouter(docsDir, { allowEdits, gitCommit, disabledSecurity })`.
+2. `/api/open` — `openRouter(docsDir, { disabledSecurity })`.
+3. `/api/capabilities` — `capabilitiesRouter({ allowEdits, gitCommit, allowChat })`.
+4. `/api/chat` — `chatRouter(…)`, always mounted. Without `allowChat`
+   every chat route answers `404 not-found`. With it, the app also
+   creates the cwd allowlist from `chatRoots`, a `SessionManager`, the
+   JSONL log and a per-session context factory (ask bridge socket plus
+   `--mcp-config` file).
+5. `express.static(dist/frontend/browser)` — the SPA bundle.
+6. `/_content` — `express.static(docsDir, { redirect: false, dotfiles: 'deny', fallthrough: false })`.
+   HTML and SVG responses get
+   `Content-Security-Policy: sandbox allow-same-origin; script-src 'none'; object-src 'none'; base-uri 'none'`
+   and `X-Content-Type-Options: nosniff`.
+7. `GET /{*splat}` — the SPA's `index.html`.
 
-export function createApp(
-  docsDir: string,
-  options: CreateAppOptions = {},
-): express.Application {
-  const app = express();
+There is no app-level `express.json()`: each route that takes a body
+declares its own parser and size limit.
 
-  // No app-level express.json() — each write route declares its own
-  // body parser with an explicit size limit.
+`CreateAppOptions`:
 
-  app.use('/api/documents', documentsRouter(docsDir, {
-    allowEdits: options.allowEdits,
-    gitCommit: options.gitCommit,
-    disabledSecurity: options.disabledSecurity,
-  }));
-  app.use('/api/open', openRouter(docsDir, {
-    disabledSecurity: options.disabledSecurity,
-  }));
-  app.use('/api/capabilities', capabilitiesRouter({
-    allowEdits: options.allowEdits,
-    gitCommit: options.gitCommit,
-  }));
+| Option | Meaning |
+| --- | --- |
+| `allowEdits` | Enables `PUT`/`POST`/`DELETE /api/documents`. |
+| `gitCommit` | One commit per successful file write. |
+| `disabledSecurity` | Set of named escape hatches; only `allow-symlinks` exists. |
+| `allowChat` | Enables `/api/chat/*`. |
+| `chatRoots` | Directories a chat run may use as its working directory. |
+| `chatDefaultCwd` | Working directory pre-selected in the UI; must be inside a chat root. |
+| `chatMcpConfigPath` | Fixed `--mcp-config` path, used only when no per-session context factory runs (tests). |
 
-  const frontendDir = join(__dirname, '../frontend/browser');
-  app.use(express.static(frontendDir));
-
-  app.use(`/${CONTENT_URL_PREFIX}`, express.static(docsDir, {
-    redirect: false,
-    dotfiles: 'deny',
-    fallthrough: false,
-    setHeaders: (res, filePath) => {
-      if (/\.(html?|svg)$/i.test(filePath)) {
-        res.setHeader(
-          'Content-Security-Policy',
-          "sandbox allow-same-origin; script-src 'none'; object-src 'none'; base-uri 'none'",
-        );
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-      }
-    },
-  }));
-
-  app.get('/{*splat}', (_req, res) => {
-    res.sendFile(join(frontendDir, 'index.html'));
-  });
-
-  return app;
-}
-```
+`createApp` returns the Express application without listening, so
+another Node process can mount it.
 
 ### Invariants
 
@@ -143,12 +123,20 @@ export function createApp(
 | `capabilities.ts` | `capabilitiesRouter`, `Capabilities`, `CapabilitiesOptions` | `GET /api/capabilities` |
 | `open.ts` | `openRouter`, `OpenRouterOptions` | `POST /api/open` |
 | `path-sandbox.ts` | `ensureInside`, `PathError`, `EnsureInsideOpts` | — |
-| `edits-middleware.ts` | `requireEdits`, `csrfOrigin` | — |
+| `edits-middleware.ts` | `requireEdits` | — |
 | `fs-atomic.ts` | `atomicWrite` | — |
 | `git.ts` | `commitChange`, `validateGitRepo`, `CommitVerb`, `CommitOutcome` | — |
 | `security-options.ts` | `parseDisabledSecurity`, `DisabledSecurity`, `DisabledSecuritySet`, `DISABLED_SECURITY_VALUES` | — |
 | `bin/file-viewer.ts` | — (executable) | CLI entry |
 | `wiki/build.ts` | `buildWiki` | `grove build-wiki` subcommand |
+| `wiki/manifest.ts` | `buildManifest`, `WikiManifest` | — (writes `wiki-manifest.json`) |
+| `chat/chat-router.ts` | `chatRouter`, `requireChat` | `/api/chat/*` |
+| `chat/session-manager.ts` | `SessionManager` | — (spawns and supervises `claude -p`) |
+| `chat/claude-runner.ts` | `buildSpawnPlan`, `scrubEnv` | — (argv and environment of a run) |
+| `chat/cwd-allowlist.ts` | `createCwdAllowlist` | — |
+| `chat/jsonl-log.ts` | `createJsonlLog` | — (`~/.cache/grove-chat/`) |
+| `chat/ask-bridge.ts`, `chat/mcp-config.ts` | `createAskBridge`, `writeMcpConfig` | — (per-session socket and MCP config) |
+| `chat/ask-server/` | — (executable) | the `grove-ask` MCP server |
 
 ## `GET /api/documents`
 
@@ -191,7 +179,6 @@ The only mutation route with a body. Middleware chain:
 
 ```
 requireEdits(allowEdits)
-  → csrfOrigin
   → jsonOnly
   → express.json({ limit: '10mb' })
   → jsonErrorHandler
@@ -255,7 +242,7 @@ POSIX filesystem Grove runs on (HFS+, APFS, ext4, btrfs, xfs).
 Create a file or empty directory. Middleware chain:
 
 ```
-requireEdits(allowEdits) → csrfOrigin → handler
+requireEdits(allowEdits) → handler
 ```
 
 No body parser — create is path-only. Kind defaults to `file`.
@@ -281,7 +268,7 @@ Flow:
 Middleware chain:
 
 ```
-requireEdits(allowEdits) → csrfOrigin → handler
+requireEdits(allowEdits) → handler
 ```
 
 Flow:
@@ -308,11 +295,12 @@ only rendered when they'd work.
     claude:    process.platform === 'darwin',
     edits:     options.allowEdits === true,
     gitCommit: options.gitCommit === true,
+    chat:      options.allowChat === true,
   }
 }
 ```
 
-The `supports.edits` and `supports.gitCommit` fields reflect CLI
+The `supports.edits`, `supports.gitCommit` and `supports.chat` fields reflect CLI
 flags — they are UI hints, not security gates. The real gate on
 writes is `requireEdits(allowEdits)` middleware.
 
@@ -336,10 +324,6 @@ writes is `requireEdits(allowEdits)` middleware.
    string. The AppleScript `claude` payload is the one string
    exception; see [security](./security.md#external-tools).
 
-> The previous `zed` action was removed when the in-browser editor
-> landed. Any request with `action: 'zed'` now returns 400 with the
-> zod error format.
-
 ## CLI
 
 The CLI entry is
@@ -349,17 +333,19 @@ It dispatches on the first positional arg:
 ```mermaid
 flowchart TD
   START([argv]) --> CHK{"argv[0]"}
-  CHK -->|"build-wiki"| BW[parse wiki flags → buildWiki()]
+  CHK -->|"build-wiki"| BW["parse wiki flags → buildWiki()"]
   CHK -->|else| SRV[parse serve flags]
   SRV --> GUARD{"--git-commit && !--allow-edits?"}
   GUARD -->|yes| ERRG[exit 1]
-  GUARD -->|no| STAT["stat(folderPath)"]
+  GUARD -->|no| CHAT{"--allow-chat without --chat-root, or --chat-default-cwd outside every root?"}
+  CHAT -->|yes| ERRC[exit 1]
+  CHAT -->|no| STAT["stat(folderPath)"]
   STAT -->|fail| ERR[exit 1]
   STAT -->|OK| GIT{"--git-commit?"}
   GIT -->|yes| VALIDATE[validateGitRepo]
   VALIDATE -->|fail| ERRG2[exit 1 with actionable message]
   VALIDATE -->|OK| APP
-  GIT -->|no| APP["createApp({allowEdits,gitCommit,disabledSecurity}).listen(port)"]
+  GIT -->|no| APP["createApp(dir, options).listen(port) on all interfaces"]
   APP --> WARN{"disabledSecurity non-empty?"}
   WARN -->|yes| STDERR["stderr: 'WARNING: security features disabled: …'"]
   WARN -->|no| OPEN
@@ -374,31 +360,6 @@ Full flag reference: [reference/cli](../reference/cli.md).
 The `build-wiki` subcommand is covered in
 [wiki-mode](./wiki-mode.md).
 
-## Testing
-
-Server tests use `node --test` with the `tsx` loader:
-
-```bash
-npm run test:server
-```
-
-Every module sits beside the file it covers:
-
-| Module | Test file | What it covers |
-| --- | --- | --- |
-| `path-sandbox.ts` | `path-sandbox.test.ts` | traversal, symlinks, `allowMissing`, `allowSymlinks`, NUL bytes, sibling-prefix bypass |
-| `fs-atomic.ts` | `fs-atomic.test.ts` | tmp+rename success, failure cleanup, permission errors |
-| `documents.ts` | `documents.test.ts` | every verb, every error code, conflict detection, atomic write integration, name validation |
-| `git.ts` | `git.test.ts` | happy-path commit, nothing-to-commit swallow, failure surfacing, validateGitRepo |
-| `edits-middleware.ts` | `edits-middleware.test.ts` | requireEdits off/on, csrfOrigin match/mismatch |
-| `security-options.ts` | `security-options.test.ts` | parse, merge, unknown-value rejection |
-| `open.ts` | `open.test.ts` | zod validation, platform dispatch, 501, ensureInside integration |
-| `capabilities.ts` | `capabilities.test.ts` | shape, edit/git flag reflection |
-| `index.ts` | `index.test.ts` | end-to-end integration — middleware chain, CSP headers, SPA fallback |
-
-Tests use a temp directory per test; they never touch a real docs
-folder.
-
 ## See also
 
 - [Frontend layer](./frontend.md)
@@ -406,6 +367,7 @@ folder.
 - [DocLang renderer](./doclang.md)
 - [Wiki bundle mode](./wiki-mode.md)
 - [Security model](./security.md)
+- [Chat surface](./chat.md)
 - [HTTP API reference](../reference/http-api.md)
 - [Shared types reference](../reference/types.md)
 - [Back to architecture index](./overview.md)

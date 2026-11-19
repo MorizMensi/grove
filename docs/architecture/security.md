@@ -1,21 +1,22 @@
 # Security model
 
-Grove is designed to serve **local, trusted** content to a single user
-on localhost. That threat model is modest — but Grove still enforces
-strict trust boundaries so that hostile markdown cannot escape the
-renderer, hostile URLs cannot escape the docs folder, and hostile web
-tabs cannot drive writes behind the user's back.
+Grove serves one user's folder to that user. It has no accounts, no
+login and no sessions. It enforces trust boundaries so that hostile
+Markdown cannot escape the renderer and hostile paths cannot escape
+the docs folder. It does **not** authenticate requests or check where
+they come from: whoever can reach its port can use every route the
+CLI flags enable. See [Network exposure](#network-exposure-and-cross-site-requests).
 
 ## Threat model
 
 | In-scope | Out-of-scope |
 | --- | --- |
-| A hostile web page trying to `fetch()` or submit forms to `localhost:3000` to read or modify docs. | A local attacker with shell access, or malware already running as the user. |
+| A hostile web page trying to `fetch()` or submit forms to `localhost:3000` to read or modify docs (partly covered, see below). | A local attacker with shell access, or malware already running as the user. |
 | A hostile markdown file trying to escape the renderer (XSS, exfil, script injection). | Physical access to the machine. |
 | A hostile symlink inside `docsDir` pointing outside it. | A user who intentionally symlinks their docs root to `/etc`. |
 | A hostile URL in a link or image (`javascript:`, `data:`, `file:`). | Traffic interception on localhost. |
 | Path-traversal via `?path=../../etc/passwd`. | DoS from a local user pointing Grove at `/`. |
-| CSRF from a known-origin page (knowing `localhost:3000` exists). | Remote exploitation — Grove does not listen on 0.0.0.0 by default. |
+| A run of `claude -p` started through the chat surface, limited to the configured chat roots. | Other machines on the network: Grove listens on all interfaces and does not authenticate; restrict access outside Grove. |
 
 Grove is **not** a multi-user service. Treat it as a CLI tool with a
 web UI rather than as a web application.
@@ -35,7 +36,8 @@ flowchart LR
     Z[zod schema]
     EI["ensureInside (path-sandbox)"]
     RE[requireEdits]
-    CO[csrfOrigin]
+    RC[requireChat]
+    CWD["cwd allowlist (realpath)"]
     JO[jsonOnly]
     SAFE[isSafeUrl]
     HEX[HEX_COLOR_RE]
@@ -46,19 +48,21 @@ flowchart LR
     FS[node:fs/promises]
     EXEC["execFile(file, args[])"]
     GIT["git via execFile"]
+    CLAUDE["claude -p via spawn"]
     DOM[Angular DOM]
   end
 
   URL --> EI
   BODY --> Z
   BODY --> JO
-  HDR --> CO
   HDR --> RE
+  BODY --> RC
+  RC --> CWD
+  CWD --> CLAUDE
   Z --> EI
   EI --> FS
   EI --> EXEC
   RE --> FS
-  CO --> FS
   MD --> SAFE
   MD --> HEX
   MD --> ICON
@@ -128,30 +132,13 @@ mirrors). The escape hatch is per-flag rather than a blanket
 "disable security" because future escape hatches will have to
 justify their own name.
 
-### Regression coverage
-
-`server/path-sandbox.test.ts` covers:
-
-- `..` traversal → `forbidden`
-- Absolute paths starting with `/` → `forbidden` unless they equal
-  `docsDir` (root).
-- NUL in input → `forbidden`.
-- Symlink from inside `docsDir` to `/etc/passwd` → `forbidden`
-  without the flag, resolves with `allowSymlinks`.
-- Sibling-prefix bypass (`docsDir="/tmp/foo"` → `/tmp/foobar`) →
-  `forbidden`.
-- `allowMissing` on a path whose parent exists → resolves.
-- `allowMissing` on a path whose parent is missing → `forbidden`.
-
 ## Write-route middleware
 
 ```mermaid
 flowchart LR
   REQ[PUT/POST/DELETE] --> REQ_EDITS[requireEdits]
   REQ_EDITS -->|--allow-edits off| F403[403 edits-disabled]
-  REQ_EDITS -->|on| CSRF[csrfOrigin]
-  CSRF -->|mismatch| F403B[403 bad-origin]
-  CSRF -->|match| JSON[jsonOnly]
+  REQ_EDITS -->|on| JSON[jsonOnly]
   JSON -->|not JSON| F415[415 unsupported-media-type]
   JSON -->|JSON| PARSE["express.json(10mb)"]
   PARSE -->|>10mb| F413[413 too-large]
@@ -161,6 +148,9 @@ flowchart LR
   ENSURE -->|reject| F403C[403 forbidden]
   ENSURE -->|ok| FS[filesystem]
 ```
+
+The diagram is the `PUT` chain. `POST` and `DELETE` take no body:
+they run `requireEdits` and then the handler.
 
 Source:
 [`server/edits-middleware.ts`](https://github.com/MorizMensi/grove/blob/main/server/edits-middleware.ts),
@@ -174,19 +164,45 @@ Short-circuits every state-changing request with
 cosmetic. A hostile tab that knows Grove is on `localhost:3000`
 cannot flip the flag from the browser.
 
-### `csrfOrigin`
+## Network exposure and cross-site requests
 
-Compares `req.headers.origin` host:port to `req.headers.host` on
-every state-changing verb. Missing or unparseable Origin is
-treated as a mismatch and returns `403 bad-origin`.
+These properties follow from the code as it is; they are not
+configurable.
 
-This blocks drive-by writes from malicious pages that know Grove
-is running on a predictable localhost port. The sandboxed
-`/_content/` iframe and the strict CSP (see below) prevent an
-attacker from hijacking Grove's own origin.
+- **Bind address.** `grove` calls `app.listen(port)` without a host,
+  so Node listens on every interface (`::` and `0.0.0.0`). The
+  startup line prints `http://localhost:<port>`, but any machine that
+  can reach the port can use the API.
+- **No authentication, no Origin or Host check.** No route checks
+  `Origin`, `Referer` or `Host`, and Grove sends no CORS headers.
+- **What the browser still blocks.** A page on another origin cannot
+  read any response. Routes that need a JSON body (`PUT
+  /api/documents`, `POST /api/open`, `POST /api/chat/sessions`,
+  `POST /api/chat/sessions/:id/answer`) require `Content-Type:
+  application/json`, which forces a CORS preflight that Grove does
+  not answer, so a cross-site page cannot send them. `DELETE` is
+  preflighted for the same reason.
+- **What a cross-site page can do.** Body-less `POST` requests are
+  "simple" requests a page on any origin can send blind:
+  `POST /api/documents?path=…&kind=file|dir` creates an empty file
+  or directory when `--allow-edits` is on, and
+  `POST /api/chat/sessions/:id/abort` stops a chat run (session ids
+  are sequential: `s-1`, `s-2`, …).
+- **DNS rebinding.** A page served from a hostname that is made to
+  resolve to the machine's address is same-origin with Grove, and
+  Grove does not reject unknown `Host` headers. Such a page can use
+  every enabled route, including the chat surface.
 
-No cookies, no sessions — the Origin/Host equality check **is** the
-CSRF story. Localhost-grade, but appropriate for the threat model.
+The chat surface accepts the permission mode from the request body,
+including `bypassPermissions` (see [chat](./chat.md#security)).
+Combined with the points above, `--allow-chat` on a reachable port
+lets anyone who reaches it run Claude Code with tool permissions in
+the chat roots.
+
+Run Grove where only you can reach it: a host firewall that admits
+loopback only, or a reverse proxy bound to `127.0.0.1` that rejects
+non-loopback `Host` headers and cross-site `Origin`s on state-changing
+requests. `--allow-edits` and `--allow-chat` are off by default.
 
 ### `jsonOnly`
 
@@ -303,49 +319,27 @@ Security-relevant properties:
 Source:
 [`frontend/projects/renderer/doclang/src/url-safety.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/doclang/src/url-safety.ts)
 
-```ts
-export const ALLOWED_SCHEME_RE = /^(https?:\/\/|mailto:)/i;
-export const HAS_SCHEME_RE     = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
-export const CONTROL_CHAR_RE   = /[\x00-\x1f\x7f]/;
-
-export function isSafeUrl(url: string): boolean {
-  const trimmed = url.trim();
-  if (!trimmed || CONTROL_CHAR_RE.test(trimmed)) return false;
-  if (HAS_SCHEME_RE.test(trimmed)) return ALLOWED_SCHEME_RE.test(trimmed);
-  return true;
-}
-```
-
-Decision table:
+After TAB, CR and LF are removed and the value is trimmed, a URL is
+safe when it is non-empty, has no control character, and either has
+an `http:`, `https:` or `mailto:` scheme, or has no scheme and
+resolves to the page's own origin.
 
 | Input | Outcome |
 | --- | --- |
-| `https://example.com` | allowed |
-| `http://localhost` | allowed |
-| `mailto:hi@example.com` | allowed |
-| `./other.md` (relative) | allowed (no scheme) |
-| `#section` (fragment) | allowed |
-| `javascript:alert(1)` | rejected (scheme, not in allow list) |
-| `data:text/html,…` | rejected |
-| `file:///etc/passwd` | rejected |
-| `vbscript:…` | rejected |
-| `http://ex\x00.com` | rejected (control char) |
-| `  ` (whitespace) | rejected (empty after trim) |
+| `https://example.com`, `mailto:hi@example.com` | allowed |
+| `./other.md`, `/x/y.png`, `#section` | allowed (scheme-less, same origin) |
+| `javascript:alert(1)`, `data:…`, `file:///…`, `vbscript:…`, `blob:…` | rejected |
+| `//evil.example`, `/\evil.example`, `\\evil.example` | rejected (another host) |
+| `http://ex\x00.com` | rejected (control character) |
+| whitespace only | rejected |
 
-The filter is called in four places:
-
-1. `md-to-doclang.ts#imageNode` — before producing `{ type: 'img', src }`.
-   Unsafe images are **dropped**.
-2. `md-to-doclang.ts#linkNode` — before producing `{ link, children }`.
-   Unsafe links are emitted as **plain text** so the label survives.
-3. `dl-node.component.ts#safeLink` getter — rendering pass, second
-   enforcement.
-4. `dl-node.component.ts#safeSrc` getter — rendering pass, before
-   rewriting a relative src to the `_content` URL.
-
-Double enforcement is deliberate: the converter runs once per
-load, the renderer runs on every change detection pass, and a
-regression in either one should not silently open the door.
+The renderer applies it three times: when Markdown is converted to
+DocLang (unsafe images are dropped, unsafe links keep their text),
+when a node renders, and on whatever a link or asset resolver
+returns. Grove's resolvers
+(`frontend/src/app/shared/doclang/grove-render-context.ts`) turn
+relative document links into app routes and relative images into
+`/_content/` URLs; absolute `http(s)` images load from their host.
 
 ## CSS value filtering
 
@@ -432,45 +426,25 @@ quotes. The `ensureInside` check is still the load-bearing safety —
 the escaping just prevents an accidental string-injection that
 would change *which* directory is targeted.
 
-### Zed was removed
-
-The previous `zed` action invoked a user-configurable Zed binary
-via `ZED_BIN` and a short fallback list. The in-browser editor
-replaced Zed as the pencil-toolbar destination. `zed` was removed
-entirely — from `OpenAction`, `shared/types/open.ts`,
-`server/open.ts`, `server/capabilities.ts`, and all frontend
-references. Keeping Zed alive added a child-process attack surface
-(binary path resolution, spawning user-controlled executables)
-with no remaining use case.
-
 ## Frontend rendering
 
-Grove uses Angular's built-in sanitization everywhere except three
-clearly-marked escape hatches:
+Grove renders Markdown with its own renderer library,
+`grovemd-renderer`. Its guarantees and limits (raw HTML dropped,
+KaTeX with `trust: false` and size caps, Mermaid in strict mode with a
+URL blocklist and a second DOMPurify pass, highlight.js output only
+for escaped code, nesting and diagram caps) are listed in
+[the renderer's security section](../renderer.md#security).
 
-1. **Highlight.js output** — `[innerHTML]` binding. Safe because
-   highlight.js emits a fixed grammar of `<span class="hljs-…">`
-   tags; there is no user-controlled tag structure.
-2. **KaTeX output** —
-   `DomSanitizer.bypassSecurityTrustHtml(katex.renderToString(…))`.
-   KaTeX has no script / event-handler output by design.
-3. **Mermaid output** —
-   `DomSanitizer.bypassSecurityTrustHtml(mermaidSvg)` with
-   `securityLevel: 'strict'` set on the mermaid init call. Strict
-   mode disables `click` handlers and HTML injection inside
-   diagrams.
-
-PDF previews use `bypassSecurityTrustResourceUrl` on the
-`_content` URL, which is required because Angular treats
-`<iframe src>` as a dangerous resource URL. The URL is local and
-validated by the server-side path containment — not arbitrary.
+PDF previews use `bypassSecurityTrustResourceUrl` on the `/_content/`
+URL, which Angular requires for `<iframe src>`. The URL is local and
+the server's path containment applies to it.
 
 ## Editor widget mounts
 
 The CodeMirror editor's block widgets mount `DlNodeComponent`
 instances via `ApplicationRef.createComponent`. Each widget:
 
-- Passes a `DlNode` already produced by the existing `toDocLang()`
+- Passes a `DlNode` produced by the renderer's `toDocLang()`
   pipeline — the same pipeline view mode uses, so every safety
   check (URL filter, CSS validation, sanitization escape hatches)
   applies identically.
@@ -496,7 +470,20 @@ found" from "no such directory" — these errors are about the
 server's own environment, not about user-supplied content, so
 they leak no information a user doesn't already have.
 
+## Chat surface
+
+With `--allow-chat`, Grove spawns `claude -p` in a directory under one
+of the `--chat-root` paths. The working directory is checked against
+the roots by realpath on every request, `AskUserQuestion` is always
+disallowed so questions reach the browser through Grove's own MCP
+tool, `ANTHROPIC_*` variables are removed from the child's
+environment, and runs are capped (4 runs at once, 30 minutes each; the in-memory event history keeps the
+newest 50 MiB). The permission mode and the tool lists come from the client.
+Details: [chat](./chat.md#security).
+
 ## See also
+
+- [Chat surface](./chat.md)
 
 - [HTTP API reference](../reference/http-api.md)
 - [Environment variables](../reference/environment.md)
