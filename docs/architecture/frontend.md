@@ -10,47 +10,44 @@ complexity lives in the **DocLang renderer** — see
 
 ```mermaid
 flowchart TD
-  MAIN["main.ts"] --> CFG["app.config.ts"]
-  CFG --> RT["app.routes.ts"]
+  MAIN["main.ts"] --> APP["AppComponent"]
+  APP --> PAL["CommandPaletteComponent"]
+  APP --> CAP["ShortcutCaptureModal"]
+  APP --> LR["LiveRegionComponent"]
+  APP --> RT["app.routes.ts: one route"]
   RT --> DS["DocumentShellComponent"]
 
-  DS --> DSV[DocumentService]
-  DS --> CSV[CapabilitiesService]
-  DS --> THSV[ThemeService]
-  DS --> MD[MdNodeComponent]
-  DS --> GM[GroveMarkComponent]
-  DS --> TS[ThemeSwitcherComponent]
-  DS --> WF[WikiFooterComponent]
+  DS --> SB["FileSidebarComponent"]
+  DS --> FP["FilePreviewComponent"]
+  DS --> ED["EditorComponent"]
+  DS --> HD["HelpDialogComponent"]
+  DS --> TS["ThemeSwitcherComponent"]
+  DS --> CD["ChatDrawerComponent"]
+  FP --> MD["MdNodeComponent"]
+  MD --> REN["grovemd-renderer: DocRendererComponent"]
+  ED --> REN2["grovemd-renderer/editor: DlNodeComponent"]
 
-  MD --> DL[DlNodeComponent]
-
-  DL --> HL[HighlightService]
-  DL --> KX[KatexService]
-  DL --> MM[MermaidService]
-
-  subgraph "core/"
-    DSV
-    CSV
-    THSV
-    UT["utils/<br/>url-safety<br/>title-from-segment"]
-    FT["constants/<br/>file-types<br/>theme.constants"]
-  end
-
-  subgraph "features/"
-    DS
-  end
-
-  subgraph "shared/"
-    MD
-    DL
-    HL
-    KX
-    MM
-    GM
-    TS
-    WF
-  end
+  DS --> DSV["DocumentService"]
+  DS --> CSV["CapabilitiesService"]
+  DS --> THSV["ThemeService"]
+  CD --> CHS["ChatService"]
+  APP --> SC["ShortcutService + CommandRegistryService"]
 ```
+
+- `core/` holds services (`DocumentService`, `CapabilitiesService`,
+  `ThemeService`, `ChatService`), the shortcut registry
+  (`core/shortcuts/`), constants (`file-types`, `theme.constants`) and
+  small utilities.
+- `features/` holds the routed shell (`document-shell/`), the editor
+  (`editor/`) and the chat drawer (`chat/`, see
+  [chat](./chat.md)).
+- `shared/` holds reusable components: sidebar, file preview,
+  command palette, dialogs, modal, help dialog, theme switcher, wiki
+  footer, live region, and `doclang/`, which connects Grove's routes
+  to the renderer.
+- The Markdown renderer itself is the `grovemd-renderer` library in
+  `frontend/projects/renderer/` (see [renderer](../renderer.md));
+  the app imports it from source through tsconfig path aliases.
 
 Source: [`frontend/src/app/`](https://github.com/MorizMensi/grove/tree/main/frontend/src/app)
 
@@ -66,6 +63,7 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/document-shell/document-shell.component')
         .then(m => m.DocumentShellComponent),
+    canDeactivate: [shellCanDeactivate],  // asks before discarding unsaved edits
   },
 ];
 ```
@@ -257,13 +255,12 @@ Under `--allow-edits`, the service exposes:
 
 All write methods throw structured errors that the
 `SaveService` and sidebar CRUD flows discriminate on (`stale`,
-`not-found`, `exists`, `parent-missing`, `edits-disabled`,
-`bad-origin`, etc.).
+`not-found`, `exists`, `parent-missing`, `edits-disabled`, etc.).
 
-In wiki mode the write methods are still defined but throw
-`new Error('wiki-read-only')` synchronously — no network call is
-made. Wiki deployments should never reach a write method because
-`supports.edits === false` hides every affordance.
+In wiki mode `listDirectory` reads `wiki-manifest.json` and
+`openExternal` returns an empty observable. The write methods have no
+wiki branch; they are never reached because wiki capabilities report
+`supports.edits === false`, which hides every write affordance.
 
 ### ThemeService
 
@@ -337,6 +334,7 @@ app level so every surface can inject and call it.
 - [Themes](../design/themes.md)
 - [Security model](./security.md) — the URL filter used during
   markdown conversion and rendering
+- [Chat surface](./chat.md)
 - [HTTP API reference](../reference/http-api.md)
 - [File-types reference](../reference/file-types.md)
 - [Back to architecture index](./overview.md)

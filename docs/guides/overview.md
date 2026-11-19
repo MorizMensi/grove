@@ -11,7 +11,7 @@ see [reference](../reference/overview.md).
   through the sidebar, enable `--git-commit` for auto-versioning.
 - **[Troubleshooting](./troubleshooting.md)** — common issues and
   fixes, including the editor-specific failure modes
-  (409 conflicts, bad-origin CSRF, git-commit validation).
+  (409 conflicts, git-commit validation).
 - **[Self-hosting](./self-hosting.md)** — run Grove as a
   persistent background service on macOS, Linux, Windows, or
   Docker. Includes `--allow-edits` considerations for persistent

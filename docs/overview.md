@@ -141,10 +141,12 @@ flowchart LR
 - **Path containment with `realpath`** — rejects symlink escapes,
   sibling-prefix bypass, `..` traversal, NUL bytes
 - **Edits gate** — middleware, not UI hiding
-- **CSRF via Origin/Host equality** on every state-changing verb
+- **No authentication and no Origin check** — Grove listens on all
+  interfaces; keep it where only you can reach it
 - **Per-route body parser** with explicit 10 MB JSON cap on writes
 - **CSP sandbox** on `/_content/` HTML/SVG responses
-- **URL filter** called four times per render
+- **URL filter** on every link and image: at conversion, at render,
+  and on the resolver's result
 
 Full security treatment:
 [architecture/security](./architecture/security.md).

@@ -4,28 +4,45 @@ Deep-dive docs for Grove's internals. For a conceptual tour
 written for first-time readers, start with
 [how-it-works](../how-it-works.md).
 
-## The five layers
+## Environment
+
+```mermaid
+flowchart LR
+  U["Browser"] -->|"HTTP: SPA, /api/*, /_content/*"| G["grove server"]
+  G -->|"read, write"| F[("docs folder")]
+  G -->|"git add, git commit (--git-commit)"| GIT[("git worktree of the folder")]
+  G -->|"spawn claude -p (--allow-chat)"| CL["Claude Code CLI"]
+  CL -->|"stdio MCP"| ASK["grove-ask MCP server"]
+  ASK -->|"unix socket"| G
+  G -->|"JSONL logs"| LOG[("~/.cache/grove-chat")]
+  G -->|"open -a Terminal, osascript (macOS)"| T["Terminal.app"]
+  B["grove build-wiki"] -->|"static bundle + wiki-manifest.json"| P["static host, e.g. GitHub Pages"]
+  P --> U2["Browser, read-only"]
+```
+
+A running `grove` serves one folder. Only the browser calls it. It
+calls the filesystem, and, when the matching flags are set, `git`,
+the `claude` CLI and macOS Terminal. `grove build-wiki` produces a
+static copy that needs no server.
+
+## The six parts
 
 ```mermaid
 flowchart TD
-  CLI["CLI (server/bin/file-viewer.ts)"]:::cli
-  EXP["Express app (server/index.ts)"]:::exp
-  SPA["Angular SPA (frontend/src/app)"]:::spa
-  DL["DocLang renderer (projects/renderer/)"]:::dl
-  ED["Editor (CodeMirror 6 + StateField)"]:::ed
+  CLI["CLI: server/bin/file-viewer.ts"]
+  EXP["Express app: server/index.ts"]
+  CHAT["Chat runner: server/chat/"]
+  SPA["Angular SPA: frontend/src/app"]
+  DL["Renderer library: frontend/projects/renderer"]
+  ED["Editor: CodeMirror 6"]
 
-  CLI -->|createApp(docsDir, flags).listen(port)| EXP
-  EXP -->|static SPA + /api/*| SPA
-  SPA -->|raw markdown / writes| EXP
-  SPA -->|embedded| DL
-  SPA -->|edit mode| ED
-  ED -->|block widgets| DL
-
-  classDef cli fill:#1f3b2e,stroke:#0a1812,color:#e8f1eb;
-  classDef exp fill:#2a4d3a,stroke:#0a1812,color:#e8f1eb;
-  classDef spa fill:#35684a,stroke:#0a1812,color:#e8f1eb;
-  classDef dl  fill:#4b8a66,stroke:#0a1812,color:#071509;
-  classDef ed  fill:#7ea894,stroke:#0a1812,color:#071509;
+  CLI -->|"createApp(docsDir, flags).listen(port)"| EXP
+  EXP -->|"static SPA + /api/*"| SPA
+  EXP -->|"/api/chat/*"| CHAT
+  SPA -->|"listings, raw files, writes"| EXP
+  SPA -->|"renders Markdown with"| DL
+  SPA -->|"edit mode"| ED
+  ED -->|"block widgets"| DL
 ```
 
 Each layer has its own deep-dive page:
@@ -37,6 +54,7 @@ Each layer has its own deep-dive page:
 | Renderer | [doclang.md](./doclang.md) | [`frontend/projects/renderer/`](https://github.com/MorizMensi/grove/tree/main/frontend/projects/renderer) |
 | Editor | [editor.md](./editor.md) | [`frontend/src/app/features/editor/`](https://github.com/MorizMensi/grove/tree/main/frontend/src/app/features/editor) |
 | Wiki bundle mode | [wiki-mode.md](./wiki-mode.md) | [`server/wiki/`](https://github.com/MorizMensi/grove/tree/main/server/wiki) |
+| Chat surface | [chat.md](./chat.md) | [`server/chat/`](https://github.com/MorizMensi/grove/tree/main/server/chat), [`frontend/src/app/features/chat/`](https://github.com/MorizMensi/grove/tree/main/frontend/src/app/features/chat) |
 
 Cross-cutting:
 
@@ -49,44 +67,12 @@ Cross-cutting:
 
 ## Source roots
 
-```mermaid
-flowchart LR
-  subgraph "Source"
-    S["server/*.ts"]
-    SH["shared/*.ts"]
-    F["frontend/src/"]
-  end
-  subgraph "Build output (dist/)"
-    DS["dist/server/"]
-    DSH["dist/shared/"]
-    DF["dist/frontend/browser/"]
-    DW["dist/frontend/wiki/"]
-  end
-
-  S -->|tsc| DS
-  SH -->|tsc| DSH
-  F -->|ng build --configuration production| DF
-  F -->|ng build --configuration wiki| DW
-
-  DS -.->|reads at runtime| DSH
-  DS -.->|express.static| DF
-```
-
-| Root | Purpose | Compiled to |
-| --- | --- | --- |
-| `server/` | Express app + CLI entry + editor-backing routes | `dist/server/` |
-| `shared/` | Types shared with frontend (documents, open, content-url) | `dist/shared/` |
-| `frontend/` | Angular 19 SPA with CodeMirror 6 editor | `dist/frontend/browser` (server mode) and `dist/frontend/wiki` (wiki mode) |
-
-The server's `tsconfig.json` has `rootDir: "."` + `outDir: "dist"`
-and includes both `server/**` and `shared/**`, so both trees compile
-as siblings under `dist/`. The server imports shared types via
-relative paths (`../shared/types/…`) which resolve at runtime because
-`dist/server/*.js` and `dist/shared/*.js` are siblings.
-
-The frontend imports shared types via the TS path alias
-`@shared/*` → `../shared/*`, set in `frontend/tsconfig.json`. Angular's
-esbuild pipeline resolves the alias at build time.
+| Root | Holds |
+| --- | --- |
+| `server/` | Express app, CLI entry, chat runner, wiki builder |
+| `shared/` | Types and constants shared by server and SPA (`types/documents.ts`, `types/open.ts`, `types/chat.ts`, `content-url.ts`) |
+| `frontend/src/` | The Angular 19 SPA |
+| `frontend/projects/renderer/` | The `grovemd-renderer` library |
 
 ## Server-side module inventory
 
@@ -98,38 +84,50 @@ server/
 ├── capabilities.ts         # GET /api/capabilities
 ├── open.ts                 # POST /api/open
 ├── path-sandbox.ts         # ensureInside() — realpath containment
-├── edits-middleware.ts     # requireEdits + csrfOrigin
+├── edits-middleware.ts     # requireEdits
 ├── fs-atomic.ts            # atomicWrite() — tmp+rename
 ├── git.ts                  # commitChange, validateGitRepo
 ├── security-options.ts     # --disable-security parsing
+├── chat/                   # /api/chat/* — claude -p runs (see chat.md)
+│   ├── chat-router.ts      # routes, requireChat gate
+│   ├── session-manager.ts  # spawn, limits, abort, event history
+│   ├── claude-runner.ts    # argv and environment of a run
+│   ├── cwd-allowlist.ts    # --chat-root realpath check
+│   ├── jsonl-log.ts        # ~/.cache/grove-chat/ logs
+│   ├── ask-bridge.ts       # per-session unix socket
+│   ├── mcp-config.ts       # per-session --mcp-config file
+│   └── ask-server/         # grove-ask MCP server (ask_user tool)
 └── wiki/
     ├── build.ts            # grove build-wiki implementation
     └── manifest.ts         # directory walk → wiki-manifest.json
 ```
 
-Every module has a sibling `*.test.ts`. See
-[server.md#testing](./server.md#testing) for the test matrix.
-
 ## Frontend module inventory
 
 ```
 frontend/src/app/
+├── app.component.ts             # palette, shortcut capture, live region
+├── app.routes.ts                # one route: '**' → DocumentShellComponent
 ├── features/
-│   ├── document-shell/          # the only route component
+│   ├── document-shell/          # the routed shell, chat trigger button
 │   ├── editor/
 │   │   ├── editor.component.ts  # CodeMirror 6 EditorView host
 │   │   ├── save.service.ts      # PUT wrapper, mtime tracking
-│   │   ├── extensions/          # hybrid-markdown, block-widgets
-│   │   └── services/            # block-render (LRU cache)
-│   └── sidebar/                 # tree + context menu + inline +
+│   │   ├── extensions/          # hybrid-markdown, block-widgets, dl-block-widget, scroll-past-end
+│   │   └── services/            # block-render
+│   └── chat/                    # chat drawer, prompt builder, run view, stores
 ├── shared/
-│   ├── doclang/                 # md → DocLang → DOM pipeline
-│   ├── a11y/                    # live region, focus trap
-│   └── ui/                      # modal, toast, icon
+│   ├── doclang/                 # md-node + Grove's resolvers over grovemd-renderer
+│   ├── file-sidebar/            # tree, context menu, inline create
+│   ├── file-preview/            # Markdown, media, PDF, sandboxed HTML/SVG
+│   ├── command-palette/, help-dialog/, shortcut-capture/
+│   ├── modal/, confirm-dialog/, live-region/
+│   └── grove-mark/, theme-switcher/, wiki-footer/
 └── core/
-    ├── services/                # DocumentService, CapabilitiesService, ThemeService
-    ├── utils/                   # url-safety, slugger, classes
-    └── models/                  # type-only re-exports from @shared
+    ├── services/                # Document, Capabilities, Theme, Chat services
+    ├── shortcuts/               # command registry, rebindable shortcuts
+    ├── constants/               # file-types, theme.constants
+    └── utils/                   # entry-icon, entry-link, title-from-segment
 ```
 
 ## Editor gate
@@ -158,45 +156,8 @@ flowchart LR
 2. **`requireEdits` middleware** — the actual gate. Returns
    `403 edits-disabled` on every write verb when the flag is off.
 
-UI hiding is cosmetic. A hostile tab that knows Grove is running on
-`localhost:3000` cannot flip the flag from the browser.
-
-## Build output
-
-`dist/` after `npm run build:all`:
-
-```
-dist/
-├── server/
-│   ├── bin/file-viewer.js      # `grove` binary entry point
-│   ├── index.js
-│   ├── documents.js
-│   ├── open.js
-│   ├── capabilities.js
-│   ├── path-sandbox.js
-│   ├── edits-middleware.js
-│   ├── fs-atomic.js
-│   ├── git.js
-│   ├── security-options.js
-│   └── wiki/build.js
-├── shared/
-│   ├── types/documents.js
-│   ├── types/open.js
-│   └── content-url.js
-└── frontend/
-    ├── browser/                # server-mode SPA
-    │   ├── index.html
-    │   ├── main-*.js
-    │   └── …
-    └── wiki/                   # wiki-mode SPA
-        ├── index.html          # with __GROVE_BASE__ placeholder
-        └── …
-```
-
-The npm `bin` entry maps `grove` → `dist/server/bin/file-viewer.js`.
-Note: **do not** prefix with `./` — `normalize-package-data`
-silently strips bin entries with a leading `./`, leaving the
-published tarball with no bin.
+UI hiding is cosmetic; the middleware is the gate. `--allow-chat`
+works the same way through `supports.chat` and `requireChat`.
 
 ## See also
 

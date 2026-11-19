@@ -250,12 +250,6 @@ Check the server logs. Likely causes: file-system permission error,
 the target's parent directory was deleted out from under Grove, or
 disk full.
 
-**"bad-origin" 403 on every save.**
-Your browser is sending a mismatched `Origin` header. This is the
-CSRF check firing. Common cause: Grove was reached via an unusual
-URL like `http://127.0.0.1:3000` from a page served at
-`http://localhost:3000`. Use the same hostname both places.
-
 **`--git-commit` won't start.**
 Grove exits 1 with an actionable message if:
 

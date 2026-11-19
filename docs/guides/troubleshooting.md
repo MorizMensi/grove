@@ -76,14 +76,6 @@ If the server is started with the flag and the button still
 doesn't render, check the browser console — a capabilities fetch
 error falls back to "no edits".
 
-### Save returns 403 `bad-origin`
-
-Your browser is sending a mismatched `Origin` header. Grove's
-CSRF check compares `Origin`'s host:port against `Host` on every
-state-changing verb. A common cause is reaching Grove via
-`127.0.0.1:3000` from a tab served at `localhost:3000` (or vice
-versa). Use the same hostname both places.
-
 ### Save returns 409 `stale`
 
 Something modified the file on disk between your last read and

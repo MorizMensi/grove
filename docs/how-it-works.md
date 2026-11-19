@@ -33,7 +33,8 @@ flowchart LR
      [`/api/open`](./reference/http-api.md#post-apiopen)
      (external tool). Request bodies are validated with zod.
    - Write routes pass through
-     `requireEdits → csrfOrigin → jsonOnly → express.json(10mb)`.
+     `requireEdits → jsonOnly → express.json(10mb)` (`POST` and
+     `DELETE` take no body: `requireEdits` only).
    - Paths go through `ensureInside` (`server/path-sandbox.ts`) —
      lexical containment plus `realpath` resolution.
    - Statically serves the built Angular bundle (the SPA).
@@ -121,7 +122,7 @@ sequenceDiagram
   participant U as User
   participant E as Editor (CM6)
   participant SS as SaveService
-  participant MW as requireEdits + csrfOrigin + jsonOnly
+  participant MW as requireEdits + jsonOnly
   participant H as PUT handler
   participant PS as path-sandbox
   participant FS as Filesystem
@@ -147,7 +148,6 @@ Every gate in front of the filesystem is load-bearing:
 
 - `requireEdits` is the actual edit authorization, not the UI
   pencil.
-- `csrfOrigin` blocks drive-by writes from hostile tabs.
 - `jsonOnly` rejects non-JSON bodies before `express.json` sees
   them.
 - `express.json({limit: '10mb'})` caps write bodies.
