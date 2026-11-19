@@ -29,9 +29,11 @@ flowchart LR
      [`/api/documents`](./reference/http-api.md#get-apidocuments)
      (listing + raw + write routes),
      [`/api/capabilities`](./reference/http-api.md#get-apicapabilities)
-     (platform + flags probe), and
+     (platform + flags probe),
      [`/api/open`](./reference/http-api.md#post-apiopen)
-     (external tool). Request bodies are validated with zod.
+     (external tool; body validated with zod), and
+     [`/api/chat`](./architecture/chat.md) (Claude Code runs, only
+     with `--allow-chat`).
    - Write routes pass through
      `requireEdits → jsonOnly → express.json(10mb)` (`POST` and
      `DELETE` take no body: `requireEdits` only).
@@ -101,7 +103,8 @@ Using an explicit tree instead of server-rendering HTML buys us
 **four** things:
 
 1. **Safety** — every link and image URL is filtered through
-   `isSafeUrl()` during both conversion and render. Unsafe
+   `isSafeUrl()` at conversion, at render and on the resolver's
+   result. Unsafe
    schemes (`javascript:`, `data:`, `file:`, `vbscript:`) never
    make it to the DOM. See
    [architecture/security](./architecture/security.md).
