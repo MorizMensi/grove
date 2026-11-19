@@ -123,14 +123,14 @@ the dirty-check modal on the `file-edit → file` transition.
 ```mermaid
 flowchart TD
   URL[URL segments joined as filePath] --> EXT{"?extension set?"}
-  EXT -->|yes & not md| MEDIA[loadFileWithExtension(ext)]
+  EXT -->|yes & not md| MEDIA["loadFileWithExtension(ext)"]
   EXT -->|no or md| LIST["listDirectory(filePath)"]
   LIST -->|ok| DIR[render directory listing]
-  LIST -->|error| FB[loadFileWithExtension('md')]
+  LIST -->|error| FB["loadFileWithExtension('md')"]
   FB --> KIND{"previewKindFor(ext)"}
-  KIND -->|image/video/audio/pdf| MEDIA2[set mediaUrl, fileType]
+  KIND -->|"image/video/audio/pdf"| MEDIA2["set mediaUrl, fileType"]
   KIND -->|svg| BOTH[set mediaUrl + fetch adjacent md]
-  KIND -->|null / 'text'| TEXT["getFileContent(path, ext)"]
+  KIND -->|"null / 'text'"| TEXT["getFileContent(path, ext)"]
   TEXT --> MD{"ext == md?"}
   MD -->|yes| RENDER[md-node renders markdown]
   MD -->|no| FENCE[wrap content in fenced code block]

@@ -9,8 +9,8 @@ two **modes** (`light`, `dark`), and a `system` mode that tracks
 
 ```mermaid
 flowchart LR
-  TS[ThemeService] -->|signal: palette| ATTR1["html[data-theme]"]
-  TS -->|signal: resolvedMode| ATTR2["html[data-mode]"]
+  TS[ThemeService] -->|"signal: palette"| ATTR1["html[data-theme]"]
+  TS -->|"signal: resolvedMode"| ATTR2["html[data-mode]"]
 
   TS --> LS[localStorage]
   LS -->|read on boot| TS
@@ -21,15 +21,15 @@ flowchart LR
   SWITCH -->|setModeSelection| TS
 
   subgraph "SCSS"
-    BASE[styles/_base.scss]
-    TOKENS[styles/_tokens.scss]
-    THG[styles/themes/_grove.scss]
-    THB[styles/themes/_classic-blue.scss]
-    THBL[styles/themes/_blossom.scss]
-    THSF[styles/themes/_saffron.scss]
-    THIR[styles/themes/_iris.scss]
-    THEM[styles/themes/_ember.scss]
-    THCV[styles/themes/_cove.scss]
+    BASE["styles/_base.scss"]
+    TOKENS["styles/_tokens.scss"]
+    THG["styles/themes/_grove.scss"]
+    THB["styles/themes/_classic-blue.scss"]
+    THBL["styles/themes/_blossom.scss"]
+    THSF["styles/themes/_saffron.scss"]
+    THIR["styles/themes/_iris.scss"]
+    THEM["styles/themes/_ember.scss"]
+    THCV["styles/themes/_cove.scss"]
   end
 
   ATTR1 --> TOKENS

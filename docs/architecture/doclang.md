@@ -49,7 +49,7 @@ flowchart LR
     SWITCH -->|"pre + lang"| HLJS[HighlightService.highlight]
     SWITCH -->|"math"| KTX[KatexService.render]
     SWITCH -->|"img"| IMG[resolve src + isSafeUrl]
-    SWITCH -->|"link"| LNK[linkPath / queryParams / router]
+    SWITCH -->|"link"| LNK["linkPath / queryParams / router"]
   end
 ```
 

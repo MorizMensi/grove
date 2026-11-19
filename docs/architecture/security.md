@@ -45,7 +45,7 @@ flowchart LR
   end
 
   subgraph "Trusted runtime"
-    FS[node:fs/promises]
+    FS["node:fs/promises"]
     EXEC["execFile(file, args[])"]
     GIT["git via execFile"]
     CLAUDE["claude -p via spawn"]
@@ -136,7 +136,7 @@ justify their own name.
 
 ```mermaid
 flowchart LR
-  REQ[PUT/POST/DELETE] --> REQ_EDITS[requireEdits]
+  REQ["PUT/POST/DELETE"] --> REQ_EDITS[requireEdits]
   REQ_EDITS -->|--allow-edits off| F403[403 edits-disabled]
   REQ_EDITS -->|on| JSON[jsonOnly]
   JSON -->|not JSON| F415[415 unsupported-media-type]

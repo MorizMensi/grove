@@ -17,19 +17,19 @@ that makes mode selection work.
 ```mermaid
 flowchart LR
   subgraph "Source"
-    SRC[frontend/src]
+    SRC["frontend/src"]
     ENV1[environment.ts]
     ENV2[environment.wiki.ts]
   end
 
   subgraph "ng build --configuration"
     PROD[production]
-    WIKI["wiki<br/>(fileReplacements)"]
+    WIKI["wiki (fileReplacements)"]
   end
 
   subgraph "dist/"
-    B1[frontend/browser/]
-    B2["frontend/wiki/<br/>baseHref=/__GROVE_BASE__/"]
+    B1["frontend/browser/"]
+    B2["frontend/wiki/ baseHref=/__GROVE_BASE__/"]
   end
 
   SRC --> PROD & WIKI
@@ -42,8 +42,8 @@ flowchart LR
     B2 --> CPY[copy bundle to outDir]
     CPY --> RW[rewrite base href]
     RW --> MAN[walk docs → wiki-manifest.json]
-    MAN --> CTP[copy docs into _content/]
-    CTP --> OUT["dist-wiki/<br/>index.html<br/>404.html<br/>wiki-manifest.json<br/>_content/**"]
+    MAN --> CTP["copy docs into _content/"]
+    CTP --> OUT["dist-wiki/ index.html 404.html wiki-manifest.json _content/**"]
   end
 ```
 

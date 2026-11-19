@@ -31,8 +31,8 @@ flowchart LR
   IDX --> WD[wiki-deployment.md]
 
   GS[getting-started.md] --> IDX
-  ED --> ARCH[architecture/editor.md]
-  ED --> SEC[architecture/security.md]
+  ED --> ARCH["architecture/editor.md"]
+  ED --> SEC["architecture/security.md"]
   WD --> WO[wiki-for-other-repos.md]
   TR --> REF["reference/http-api.md"]
 ```

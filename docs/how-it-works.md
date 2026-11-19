@@ -130,7 +130,7 @@ sequenceDiagram
 
   U->>E: ⌘S
   E->>SS: save(path, content, mtime)
-  SS->>MW: PUT /api/documents?path=…<br/>If-Unmodified-Since: mtime
+  SS->>MW: PUT /api/documents?path=… — If-Unmodified-Since: mtime
   MW->>H: allowed
   H->>PS: ensureInside(docsDir, path)
   PS-->>H: absPath

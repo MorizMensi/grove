@@ -10,7 +10,7 @@ for the middleware chain on write routes.
 
 ```mermaid
 flowchart LR
-  C[Browser / SPA] -->|GET| D["/api/documents?path="]
+  C["Browser / SPA"] -->|GET| D["/api/documents?path="]
   C -->|GET| DR["/api/documents/raw?path="]
   C -->|PUT| DPUT["/api/documents?path="]
   C -->|POST| DPOST["/api/documents?path=&kind="]
