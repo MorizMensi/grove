@@ -34,7 +34,7 @@ Each layer has its own deep-dive page:
 | --- | --- | --- |
 | CLI + Express | [server.md](./server.md) | [`server/`](https://github.com/MorizMensi/grove/tree/main/server) |
 | Angular SPA | [frontend.md](./frontend.md) | [`frontend/src/app/`](https://github.com/MorizMensi/grove/tree/main/frontend/src/app) |
-| Renderer | [doclang.md](./doclang.md) | [`frontend/projects/renderer/src/lib/`](https://github.com/MorizMensi/grove/tree/main/frontend/projects/renderer/src/lib) |
+| Renderer | [doclang.md](./doclang.md) | [`frontend/projects/renderer/`](https://github.com/MorizMensi/grove/tree/main/frontend/projects/renderer) |
 | Editor | [editor.md](./editor.md) | [`frontend/src/app/features/editor/`](https://github.com/MorizMensi/grove/tree/main/frontend/src/app/features/editor) |
 | Wiki bundle mode | [wiki-mode.md](./wiki-mode.md) | [`server/wiki/`](https://github.com/MorizMensi/grove/tree/main/server/wiki) |
 

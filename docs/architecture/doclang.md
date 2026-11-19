@@ -57,14 +57,14 @@ Source files:
 
 | Stage | File |
 | --- | --- |
-| Parse | [`md-to-doclang.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/md-to-doclang.ts) |
+| Parse | [`md-to-doclang.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/doclang/src/md-to-doclang.ts) |
 | Simplify | same file, `simplify()` |
-| Heading IDs | [`slug.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/slug.ts) |
-| Normalize | [`dl-normalize.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/dl-normalize.ts) |
-| Render | [`dl-node.component.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/dl-node.component.ts) |
-| Highlight | [`highlight.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/highlight.service.ts) |
-| KaTeX | [`katex.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/katex.service.ts) |
-| Mermaid | [`mermaid.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/mermaid.service.ts) |
+| Heading IDs | [`slug.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/doclang/src/slug.ts) |
+| Normalize | [`dl-normalize.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/editor/src/dl-normalize.ts) |
+| Render | [`dl-node.component.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/editor/src/dl-node.component.ts) |
+| Highlight | [`highlight.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/editor/src/highlight.service.ts) |
+| KaTeX | [`katex.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/editor/src/katex.service.ts) |
+| Mermaid | [`mermaid.service.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/editor/src/mermaid.service.ts) |
 
 ## Stage 1 — Parse (remark)
 
@@ -198,7 +198,7 @@ a fragment also scroll smoothly to their target and get a
 ## DlNode model
 
 Source:
-[`dl-node.model.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/src/lib/dl-node.model.ts)
+[`dl-node.model.ts`](https://github.com/MorizMensi/grove/blob/main/frontend/projects/renderer/doclang/src/dl-node.model.ts)
 
 ```ts
 export type BlockType =
