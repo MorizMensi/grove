@@ -34,11 +34,19 @@ not API.
 
 ## Install
 
-Releases are tarballs, not npm. Pin one by URL; the lockfile records
-its integrity hash:
+The package is not on the npm registry. It is distributed as an npm
+tarball, `grovemd-renderer-<version>.tgz`; install it by URL or path,
+and the lockfile records its integrity hash:
 
 ```bash
-npm install https://s.mensi.at/lib/grovemd-renderer/0.1.1/grovemd-renderer-0.1.1.tgz
+npm install <tarball-url-or-path>/grovemd-renderer-0.1.1.tgz
+```
+
+To make the tarball yourself from a Grove checkout:
+
+```bash
+cd frontend && npm ci && npx ng build renderer
+(cd dist/grovemd-renderer && npm pack)    # → frontend/dist/grovemd-renderer/grovemd-renderer-<v>.tgz
 ```
 
 Then, in `angular.json`:
@@ -285,7 +293,8 @@ redefines its tokens on `html`, still reaches every document.
   ```
 
   and narrow `img-src` and `font-src` from `'self'` to the paths its
-  resolvers produce (controlplane: its docs API), so that a request a
+  resolvers produce (for example, the API path the documents come
+from), so that a request a
   diagram slips past the filter cannot reach any other same-origin
   endpoint with the viewer's cookies.
 
@@ -396,8 +405,8 @@ confirmation.
 
 ## Security
 
-Documents are untrusted input: in a host like controlplane, agents
-write them. What the package guarantees, whatever the resolvers
+Documents are untrusted input: in many hosts, other people or
+automated agents write them. What the package guarantees, whatever the resolvers
 return (pinned by `security.spec.ts` with pass-through resolvers,
 the most permissive a host can write):
 
@@ -502,19 +511,10 @@ The limits — what the package does not and cannot promise:
 - **Trusted Types** (`require-trusted-types-for 'script'`) are
   untested.
 
-## Build and release
+## Versioning
 
-From `frontend/`:
-
-```bash
-npx ng test renderer --watch=false --browsers=ChromeHeadless   # the library's specs, every entry
-npm run check:renderer                                         # build, then plain-Node and CSS checks
-(cd dist/grovemd-renderer && npm pack)                          # → grovemd-renderer-<v>.tgz
-```
-
-`npm test` runs Grove's specs, the library's, and `check:renderer`.
-The version lives in `frontend/projects/renderer/package.json` and
-follows SemVer; within 0.x a minor release may break the API (the
-`editor` entry may change in any release). A release is tagged
-`renderer-v<version>` and its tarball published at
-`https://s.mensi.at/lib/grovemd-renderer/<version>/`.
+The version is in `frontend/projects/renderer/package.json` and
+follows SemVer. Within 0.x a minor release may break the API; the
+`grovemd-renderer/editor` entry may change in any release. Releases
+are tagged `renderer-v<version>` in Grove's repository, and the
+changes are listed in Grove's `CHANGELOG.md`.
