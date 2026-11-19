@@ -10,12 +10,10 @@ truth in `server/`, `shared/`, `frontend/`, and `package.json`.
   `--disable-security`.
 - **[HTTP API](./http-api.md)** — `/api/documents` (GET listing,
   GET raw, PUT, POST, DELETE), `/api/open`, `/api/capabilities`,
-  `_content/*`. Includes the middleware chain for write routes
+  `/api/chat/*`, `_content/*`. Includes the middleware chain for write routes
   and the full error-code vocabulary.
 - **[Environment variables](./environment.md)** — every env var
   Grove (and its helper scripts) read. Short list on purpose.
-- **[npm scripts](./scripts.md)** — every script in the root
-  `package.json`.
 - **[File types](./file-types.md)** — preview matrix, icon set,
   syntax-highlight grammars.
 - **[Shared types](./types.md)** — the TypeScript contracts
@@ -28,14 +26,12 @@ truth in `server/`, `shared/`, `frontend/`, and `package.json`.
 ```mermaid
 flowchart LR
   subgraph "Source of truth"
-    PJ[package.json]
-    CLI[server/bin/file-viewer.ts]
-    SRV[server/*.ts]
-    SHR[shared/types/*.ts]
-    FE[frontend/src/app/core/]
+    CLI["server/bin/file-viewer.ts"]
+    SRV["server/*.ts"]
+    SHR["shared/types/*.ts"]
+    FE["frontend/src/app/core/"]
   end
 
-  PJ --> S[scripts.md]
   CLI --> C[cli.md]
   SRV --> H[http-api.md]
   SHR --> T[types.md]

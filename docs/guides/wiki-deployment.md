@@ -169,7 +169,8 @@ npx http-server /tmp/grove-preview -p 4500
 ```
 
 Use this to verify `base-href` rewriting, the manifest, and the
-`404.html` fallback. See [contributing](../contributing.md#previewing-docs-changes-locally).
+`404.html` fallback. For a live preview while writing, run
+`grove ./docs` and refresh after each change.
 
 ## Troubleshooting
 

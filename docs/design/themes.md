@@ -154,6 +154,5 @@ an entry automatically surfaces it in the switcher.
 - [Spacing, type, and motion](./spacing.md) — metric reference
 - [Frontend layer](../architecture/frontend.md) — where the
   service fits in the component tree
-- [Contributing](../contributing.md) — code style rules for
-  theme changes
+- [Adding a theme](./adding-a-theme.md) — the steps for a new palette
 - [Back to architecture index](./overview.md)

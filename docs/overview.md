@@ -25,51 +25,50 @@ flowchart LR
   end
 
   subgraph "Guides"
-    GI[guides/overview.md]
-    GED[guides/editing.md]
-    GT[guides/troubleshooting.md]
-    GH[guides/self-hosting.md]
-    GW[guides/wiki-deployment.md]
+    GI["guides/overview.md"]
+    GED["guides/editing.md"]
+    GT["guides/troubleshooting.md"]
+    GH["guides/self-hosting.md"]
+    GW["guides/wiki-deployment.md"]
   end
 
   subgraph "Architecture"
-    AI[architecture/overview.md]
-    ASV[architecture/server.md]
-    AFE[architecture/frontend.md]
-    AED[architecture/editor.md]
-    ADL[architecture/doclang.md]
-    AWM[architecture/wiki-mode.md]
-    ASE[architecture/security.md]
+    AI["architecture/overview.md"]
+    ASV["architecture/server.md"]
+    AFE["architecture/frontend.md"]
+    AED["architecture/editor.md"]
+    ADL["architecture/doclang.md"]
+    AWM["architecture/wiki-mode.md"]
+    ASE["architecture/security.md"]
+    ACH["architecture/chat.md"]
   end
 
   subgraph "Design"
-    DI[design/overview.md]
-    DTH[design/themes.md]
-    DSG[design/styleguide.md]
-    DCS[design/color-schemes.md]
-    DSP[design/spacing.md]
-    DSPEC[design/design-spec.md]
-    DAT[design/adding-a-theme.md]
+    DI["design/overview.md"]
+    DTH["design/themes.md"]
+    DSG["design/styleguide.md"]
+    DCS["design/color-schemes.md"]
+    DSP["design/spacing.md"]
+    DSPEC["design/design-spec.md"]
+    DAT["design/adding-a-theme.md"]
   end
 
   subgraph "Reference"
-    RI[reference/overview.md]
-    RCLI[reference/cli.md]
-    RAPI[reference/http-api.md]
-    RENV[reference/environment.md]
-    RSCR[reference/scripts.md]
-    RFT[reference/file-types.md]
-    RTY[reference/types.md]
+    RI["reference/overview.md"]
+    RCLI["reference/cli.md"]
+    RAPI["reference/http-api.md"]
+    RENV["reference/environment.md"]
+    RFT["reference/file-types.md"]
+    RTY["reference/types.md"]
   end
 
   HOME --> GS & US & HIW
   HOME --> GI & AI & RI & DI
-  HOME --> CON[contributing.md]
   HOME --> WIKI[wiki-for-other-repos.md]
 
   GI --> GED & GT & GH & GW
-  AI --> ASV & AFE & AED & ADL & AWM & ASE
-  RI --> RCLI & RAPI & RENV & RSCR & RFT & RTY
+  AI --> ASV & AFE & AED & ADL & AWM & ASE & ACH
+  RI --> RCLI & RAPI & RENV & RFT & RTY
   DI --> DTH & DSG & DCS & DSP & DSPEC & DAT
 
   classDef home fill:#2f6b4a,stroke:#13331f,color:#fff;
@@ -83,7 +82,7 @@ flowchart LR
 - **Curious how it works?** → [How it works](./how-it-works.md)
 - **Want to host Grove for your own repo?** →
   [Use Grove for your own wiki](./wiki-for-other-repos.md)
-- **Contributing?** → [Contributing guide](./contributing.md)
+- **Contributing?** → [`CONTRIBUTING.md`](https://github.com/MorizMensi/grove/blob/main/CONTRIBUTING.md)
 
 ## Deeper dives
 
