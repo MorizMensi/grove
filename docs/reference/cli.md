@@ -16,13 +16,13 @@ flowchart TD
   A([grove ARGS]) --> B{"ARGS[0]"}
   B -->|build-wiki| W[build-wiki handler]
   B -->|anything else| S[serve handler]
-  W --> W1[parse --docs/--out/--base-href/--site-name]
+  W --> W1["parse --docs, --out, --base-href, --site-name"]
   W1 --> W2["buildWiki()"]
   S --> S1[parse folder + flags]
-  S1 --> S2["validate --git-commit worktree"]
+  S1 --> S2["validate flag rules and the --git-commit worktree"]
   S2 --> S3["createApp().listen(port)"]
   S3 --> S4{"--no-open?"}
-  S4 -->|no| S5[spawn open/xdg-open/start]
+  S4 -->|no| S5["spawn open, xdg-open or start"]
   S4 -->|yes| S6([running])
 ```
 
@@ -37,39 +37,49 @@ directory if omitted, so `cd ~/notes && grove` works.
 | `--no-open` | off | Do not auto-open the browser on boot. |
 | `--allow-edits` | off | Enable in-browser editing of `.md` files. Unlocks PUT/POST/DELETE on `/api/documents`. |
 | `--git-commit` | off | Commit every successful write as `grove: <verb> <rel>`. Requires `--allow-edits`. Requires `docsDir` to be inside a git worktree with `user.name` and `user.email` configured — validated at startup. |
+| `--allow-chat` | off | Enable the chat surface (`/api/chat/*`), which runs `claude -p`. Requires at least one `--chat-root`. See [chat](../architecture/chat.md). |
+| `--chat-root <path>` | — | Directory a chat run may use as its working directory (itself or below). Repeatable. |
+| `--chat-default-cwd <path>` | first root in the UI | Working directory pre-selected in the UI and used when a request names none. Must be inside a `--chat-root`. |
 | `--disable-security <csv>` | off | **UNSAFE.** Comma-separated list of named security escape hatches. May be repeated. Prints a stderr warning at startup whenever any feature is disabled. See [below](#--disable-security-csv). |
 | `-h`, `--help` | — | Print help and exit. |
 
 Positional arguments and unknown flags are tolerated — the first
 positional becomes the folder; unknown flags are currently ignored
 except where they consume the next argument (`--port`,
-`--disable-security`). This may tighten in a later release.
+`--chat-root`, `--chat-default-cwd`, `--disable-security`).
 
 ### Behavior
 
 1. Parse flags.
 2. Refuse `--git-commit` without `--allow-edits` — exit 1 with
    `Error: --git-commit requires --allow-edits.`
-3. Resolve `folder` to an absolute path (defaults to `.`).
-4. `stat()` the path — must exist and be a directory, else exit 1.
-5. If `--git-commit` is set, validate the worktree and git identity
+3. Refuse `--allow-chat` without a `--chat-root`, and a
+   `--chat-default-cwd` that is not inside one — exit 1.
+4. Resolve `folder` to an absolute path (defaults to `.`).
+5. `stat()` the path — must exist and be a directory, else exit 1.
+6. If `--git-commit` is set, validate the worktree and git identity
    (`validateGitRepo`). Any failure exits 1 with an actionable
    message (see [git-commit validation](#git-commit-validation)).
-6. `createApp(absolutePath, { allowEdits, gitCommit, disabledSecurity })`
+7. `createApp(absolutePath, { allowEdits, gitCommit, disabledSecurity, allowChat, chatRoots, chatDefaultCwd })`
    → Express app.
-7. `app.listen(port, …)` — prints:
+8. `app.listen(port, …)` — no host is passed, so Grove listens on
+   **all interfaces**, not only loopback. Anyone who can reach the
+   port can use the API; see
+   [security](../architecture/security.md#network-exposure-and-cross-site-requests).
+   It prints:
    ```
    Grove serving "<absolutePath>"
    Editing enabled (--allow-edits).          [if --allow-edits]
    Auto-commit enabled (--git-commit).       [if --git-commit]
+   Chat enabled (--allow-chat). Roots: …     [if --allow-chat]
    WARNING: security features disabled: …    [if any --disable-security]
    Open http://localhost:<port>
    ```
    The `WARNING:` line goes to **stderr**; all others go to stdout.
-8. Unless `--no-open` was passed, spawn a platform-appropriate
+9. Unless `--no-open` was passed, spawn a platform-appropriate
    open command: `open` (darwin), `start` (win32), `xdg-open`
    (linux / everything else).
-9. Install `SIGINT` / `SIGTERM` handlers that call
+10. Install `SIGINT` / `SIGTERM` handlers that call
    `server.close()` and force-exit after 3 seconds.
 
 ### Examples
@@ -83,6 +93,7 @@ grove ~/vault --allow-edits
 grove ~/vault --allow-edits --git-commit
 grove ~/vault --allow-edits --disable-security allow-symlinks
 grove ~/vault --allow-edits --disable-security allow-symlinks,foo   # exit 1 — unknown flag
+grove ~/notes --allow-chat --chat-root ~/code/app --chat-default-cwd ~/code/app
 ```
 
 ### `--allow-edits`
@@ -93,7 +104,7 @@ Flips the server from read-only to a full CRUD surface on
 | Verb | Path | With `--allow-edits` | Without |
 | --- | --- | --- | --- |
 | `GET` | `/api/documents` | 200 listing | 200 listing |
-| `GET` | `/api/documents/raw` | 200 content + mtime | **404** — route not registered without the flag? No — route always present, returns raw content either way. |
+| `GET` | `/api/documents/raw` | 200 content + mtime | 200 content + mtime |
 | `PUT` | `/api/documents` | 200 / 409 / 413 / 415 | **403** `edits-disabled` |
 | `POST` | `/api/documents` | 201 / 409 | **403** `edits-disabled` |
 | `DELETE` | `/api/documents` | 204 / 409 / 404 | **403** `edits-disabled` |
@@ -126,10 +137,8 @@ Commits are scoped to the single changed file via
 docs repo are not accidentally swept into a Grove commit.
 
 Any other git failure surfaces as `500 git-failed` **after** the
-disk write has already succeeded. The client treats it as a
-non-fatal warning. Rolling back the write on git failure was
-considered and rejected — a visible warning is safer than an
-inconsistent on-disk state.
+disk write has already succeeded; the write is not rolled back. The
+client shows it as a non-fatal warning.
 
 #### `--git-commit` validation
 
@@ -171,8 +180,6 @@ Valid values:
 | `allow-symlinks` | `ensureInside` still requires the addressed (lexical) path to be contained in `docsDir`, but skips the realpath containment check. Symlinks inside `docsDir` whose targets live outside `docsDir` will resolve. `..` traversal and sibling-prefix bypass stay blocked. |
 
 Source: [`server/security-options.ts`](https://github.com/MorizMensi/grove/blob/main/server/security-options.ts).
-Parsing is covered by `server/security-options.test.ts`; containment
-behaviour is covered by `server/path-sandbox.test.ts`.
 
 ## `grove build-wiki`
 
@@ -234,13 +241,13 @@ grove build-wiki --docs docs --out /tmp/preview --base-href /
 | Code | When |
 | --- | --- |
 | `0` | success |
-| `1` | any argument validation error, missing folder, missing bundle, `--git-commit` validation failure, `--disable-security` parse failure, or `buildWiki()` exception |
+| `1` | any argument validation error, missing folder, missing bundle, `--git-commit` validation failure, `--allow-chat` without `--chat-root`, `--chat-default-cwd` outside the roots, `--disable-security` parse failure, or `buildWiki()` exception |
 
 ## See also
 
 - [HTTP API reference](./http-api.md)
 - [Environment variables](./environment.md)
-- [npm scripts](./scripts.md)
+- [Chat surface](../architecture/chat.md)
 - [Server layer](../architecture/server.md)
 - [Wiki bundle mode](../architecture/wiki-mode.md)
 - [Editor architecture](../architecture/editor.md)
