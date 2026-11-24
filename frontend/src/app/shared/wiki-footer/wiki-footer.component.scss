@@ -12,6 +12,7 @@
   background: color-mix(in srgb, var(--color-bg-page) 70%, transparent);
   backdrop-filter: blur(6px);
   border-radius: var(--radius-full);
+  corner-shape: round;
   pointer-events: auto;
   user-select: none;
 

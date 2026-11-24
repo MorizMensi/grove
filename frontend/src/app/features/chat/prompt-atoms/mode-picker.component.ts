@@ -73,6 +73,7 @@ const MODE_TITLES: Record<PermissionMode, string> = {
         background: var(--color-bg-inset);
         border: 1px solid var(--color-border-default);
         border-radius: var(--radius-full);
+        corner-shape: round;
         padding: 2px;
       }
       .pill {
@@ -81,6 +82,7 @@ const MODE_TITLES: Record<PermissionMode, string> = {
         border: 0;
         padding: var(--space-1) var(--space-3);
         border-radius: var(--radius-full);
+        corner-shape: round;
         font-size: var(--font-size-xs);
         color: var(--color-text-secondary);
         cursor: pointer;

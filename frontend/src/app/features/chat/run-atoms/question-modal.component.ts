@@ -250,6 +250,7 @@ interface CardState {
         background: var(--color-bg-active-item);
         color: var(--color-text-link);
         border-radius: var(--radius-full);
+        corner-shape: round;
         padding: var(--space-1) var(--space-3);
       }
       .sid {

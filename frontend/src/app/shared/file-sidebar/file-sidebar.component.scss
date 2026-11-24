@@ -72,7 +72,7 @@
   color: var(--color-text-muted);
   cursor: pointer;
   padding: 0 var(--space-1);
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm, calc(4px * var(--corner-k, 1)));
   opacity: 0;
 
   .wiki-sidebar-item:hover &,
@@ -110,7 +110,7 @@
   min-width: 0;
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm, calc(4px * var(--corner-k, 1)));
   color: var(--color-text-primary);
   font-size: var(--font-size-sm);
   padding: 2px var(--space-2);
@@ -188,7 +188,7 @@
   color: var(--color-text-primary);
   font-size: var(--font-size-sm);
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm, calc(4px * var(--corner-k, 1)));
   cursor: pointer;
 
   &:hover,

@@ -147,6 +147,7 @@ const MUTATING_TOOLS: readonly string[] = [
         background: transparent;
         border: 1px solid var(--color-border-default);
         border-radius: var(--radius-full);
+        corner-shape: round;
         padding: var(--space-1) var(--space-3);
         font-size: var(--font-size-xs);
         font-family: var(--font-mono);

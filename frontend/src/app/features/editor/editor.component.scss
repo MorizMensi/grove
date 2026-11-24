@@ -48,7 +48,7 @@
   background: var(--color-bg-code-inline);
   color: var(--color-text-code-inline);
   border: 1px solid var(--color-border-code-inline);
-  border-radius: var(--radius-md, 4px);
+  border-radius: var(--radius-md, calc(4px * var(--corner-k, 1)));
 }
 
 ::ng-deep .cm-link {
@@ -102,7 +102,7 @@
 
 ::ng-deep .cm-dl-placeholder {
   min-height: 2rem;
-  border-radius: var(--radius-md, 4px);
+  border-radius: var(--radius-md, calc(4px * var(--corner-k, 1)));
   background: linear-gradient(
     90deg,
     var(--color-bg-code-inline, rgba(0, 0, 0, 0.04)) 0%,

@@ -41,6 +41,7 @@ import type { PermissionMode } from '@shared/types/chat';
         color: var(--color-text-link);
         padding: 0 var(--space-2);
         border-radius: var(--radius-full);
+        corner-shape: round;
         line-height: 1.4rem;
       }
       .cwd {

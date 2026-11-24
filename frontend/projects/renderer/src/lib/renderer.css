@@ -99,9 +99,10 @@
   --grovemd-space-6: 1.5rem;
   --grovemd-space-8: 2rem;
   --grovemd-space-12: 3rem;
-  --grovemd-radius-sm: 4px;
-  --grovemd-radius-md: 6px;
-  --grovemd-radius-lg: 8px;
+  /* Scaled by the host's --corner-k (1 when it sets none) */
+  --grovemd-radius-sm: calc(4px * var(--corner-k, 1));
+  --grovemd-radius-md: calc(6px * var(--corner-k, 1));
+  --grovemd-radius-lg: calc(8px * var(--corner-k, 1));
   --grovemd-radius-full: 9999px;
   --grovemd-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
   --grovemd-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);

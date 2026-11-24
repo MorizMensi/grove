@@ -9,6 +9,15 @@ Grove aims for [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Corners are squircles where the browser draws them
+  (`corner-shape: squircle`, Chromium 139+), with every radius
+  1.8 times larger there so they look as round as before; pills and
+  circles stay round. Other browsers, Safari and Firefox among them,
+  render as before. The renderer follows its host: its radius
+  defaults scale by the host's `--corner-k`, and its pills stay round.
+
 ### Security
 
 - Mermaid diagrams can no longer carry links, forms or images, or

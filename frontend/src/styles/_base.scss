@@ -53,6 +53,7 @@ body { padding-right: var(--chat-drawer-width); }
   &::-webkit-scrollbar-thumb {
     background: var(--color-border-default);
     border-radius: var(--radius-full);
+    corner-shape: round;
   }
   &::-webkit-scrollbar-track { background: transparent; }
 }

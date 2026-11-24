@@ -27,6 +27,7 @@
   width: 0.7em;
   height: 0.7em;
   border-radius: var(--grovemd-radius-full);
+  corner-shape: round;
   border: 1px solid var(--grovemd-color-border-muted);
   vertical-align: baseline;
   margin-left: 0.3em;
@@ -52,7 +53,7 @@ a {
   &:focus-visible {
     outline: 2px solid var(--grovemd-color-border-focus);
     outline-offset: 2px;
-    border-radius: 2px;
+    border-radius: calc(2px * var(--corner-k, 1));
     text-decoration: none;
   }
 

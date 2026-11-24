@@ -71,6 +71,8 @@ Source: `_tokens.scss:42-45`.
 | `--radius-2xl`  | `16px`   | Oversized containers                                         |
 | `--radius-full` | `9999px` | Pills, circles, `.color-swatch`, `.wiki-attribution` footer  |
 
+Where the browser draws squircle corners (`corner-shape: squircle`), every element gets them, and the radii from `sm` to `2xl` are multiplied by `--corner-k`: `1.8` there, `1` elsewhere, so the corners look as round as quarter circles do at the listed values. A squircle cuts a corner about half as deep as a quarter circle at the same radius. Other browsers render exactly the values above. Pills and circles (`--radius-full`, `50%`, `999px`) set `corner-shape: round` and stay round. A literal radius is written `calc(<value> * var(--corner-k, 1))`.
+
 The jump from `sm` to `md` to `lg` (4 → 6 → 8) is deliberately small — each step is only 2px, which keeps the visual language consistent across components of different sizes. Components that need *a lot* more rounding should go to `xl` or `2xl` rather than introducing a new value.
 
 ---

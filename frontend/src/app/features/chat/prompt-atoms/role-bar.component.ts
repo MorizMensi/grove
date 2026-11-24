@@ -178,6 +178,7 @@ import { ToolsEditorComponent } from './tools-editor.component';
         width: 6px;
         height: 6px;
         border-radius: 50%;
+        corner-shape: round;
         background: var(--color-warning-icon);
       }
       @media (max-width: 600px) {

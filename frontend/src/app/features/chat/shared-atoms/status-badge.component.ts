@@ -35,6 +35,7 @@ import type { ToolStatus } from '@shared/types/chat';
         font-weight: var(--font-weight-medium);
         border: 1px solid;
         border-radius: var(--radius-full);
+        corner-shape: round;
         line-height: 1.6rem;
         font-family: var(--font-mono);
       }

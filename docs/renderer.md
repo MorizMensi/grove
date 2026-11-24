@@ -386,9 +386,9 @@ styles disagree on this list:
 | `--grovemd-space-6` | `1.5rem` | — |
 | `--grovemd-space-8` | `2rem` | — |
 | `--grovemd-space-12` | `3rem` | — |
-| `--grovemd-radius-sm` | `4px` | — |
-| `--grovemd-radius-md` | `6px` | — |
-| `--grovemd-radius-lg` | `8px` | — |
+| `--grovemd-radius-sm` | `calc(4px * var(--corner-k, 1))` | — |
+| `--grovemd-radius-md` | `calc(6px * var(--corner-k, 1))` | — |
+| `--grovemd-radius-lg` | `calc(8px * var(--corner-k, 1))` | — |
 | `--grovemd-radius-full` | `9999px` | — |
 | `--grovemd-shadow-xs` | `0 1px 2px rgba(0, 0, 0, 0.04)` | `0 1px 2px rgba(0, 0, 0, 0.3)` |
 | `--grovemd-shadow-sm` | `0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04)` | `0 1px 2px rgba(0, 0, 0, 0.3)` |
@@ -402,6 +402,14 @@ styles disagree on this list:
 `--grovemd-color-border-code-inline` style code blocks and inline
 code; `--grovemd-color-success-icon` is the copy button's
 confirmation.
+
+Corner shape follows the host. The renderer never sets
+`corner-shape` or `--corner-k` itself. The radius defaults above are
+multiplied by the host's `--corner-k` on `:root` (`1` when the host
+sets none), so a host that draws squircle corners and enlarges its
+radii (`--corner-k: 1.8` with `corner-shape: squircle`) gets the same
+from the renderer. Pills (`--grovemd-radius-full`) set
+`corner-shape: round` and stay round in such a host.
 
 ## Security
 

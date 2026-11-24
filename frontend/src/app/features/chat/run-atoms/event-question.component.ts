@@ -96,6 +96,7 @@ import type {
         color: var(--color-info-text);
         background: var(--color-bg-elevated);
         border-radius: var(--radius-full);
+        corner-shape: round;
         padding: var(--space-1) var(--space-3);
       }
       .badge-cancelled {
@@ -104,6 +105,7 @@ import type {
         color: var(--color-warning-text);
         background: var(--color-warning-bg);
         border-radius: var(--radius-full);
+        corner-shape: round;
         padding: var(--space-1) var(--space-3);
       }
       .q.is-divider {

@@ -5,6 +5,18 @@
    motion, typography. Semantic assignments live in themes/.
    ════════════════════════════════════════════════════════════════ */
 
+/* ── Corner shape ──────────────────────────────────────────────
+   Squircle corners where the browser draws them. A squircle cuts a
+   corner about half as deep as a quarter circle, so the radius tokens
+   grow by --corner-k to look as round. Pills and circles opt back
+   into corner-shape: round. Defined nowhere else; every use reads
+   var(--corner-k, 1), so other browsers render unchanged. */
+
+@supports (corner-shape: squircle) {
+  :root { --corner-k: 1.8; }
+  *, *::before, *::after { corner-shape: squircle; }
+}
+
 :root {
   /* ── Color scales ────────────────────────────────────────── */
 
@@ -139,8 +151,15 @@
 
   /* ── Radius ──────────────────────────────────────────────── */
 
-  --radius-sm: 4px;       --radius-md: 6px;     --radius-lg: 8px;
-  --radius-xl: 12px;      --radius-2xl: 16px;   --radius-full: 9999px;
+  /* Scaled by --corner-k (1.8 where corner-shape: squircle is drawn,
+     else 1) so squircle corners look as round as circular ones.
+     --radius-full stays a true pill: its users set corner-shape: round. */
+  --radius-sm: calc(4px * var(--corner-k, 1));
+  --radius-md: calc(6px * var(--corner-k, 1));
+  --radius-lg: calc(8px * var(--corner-k, 1));
+  --radius-xl: calc(12px * var(--corner-k, 1));
+  --radius-2xl: calc(16px * var(--corner-k, 1));
+  --radius-full: 9999px;
 
   /* ── Shadows ─────────────────────────────────────────────── */
 
